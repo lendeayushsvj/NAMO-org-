@@ -1,0 +1,6 @@
+{
+  "name": "NAMO ORG",
+  "description": "Esports tournament management, daily scrims, live leaderboard, team registration, live broadcasts, and Founder admin platform for Free Fire MAX and competitive gaming.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

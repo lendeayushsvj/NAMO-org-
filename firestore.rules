@@ -1,0 +1,1171 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Shared Primitives ----------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function emailToKey(email) {
+      return email.lower().replace('[^a-z0-9_-]', '_');
+    }
+
+    function isFounderAdmin() {
+      return isVerified() && (
+        request.auth.token.email.lower() == 'lendeayush01@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isCoAdmin() {
+      return isVerified()
+        && ('email' in request.auth.token)
+        && exists(/databases/$(database)/documents/coAdmins/$(emailToKey(request.auth.token.email)))
+        && get(/databases/$(database)/documents/coAdmins/$(emailToKey(request.auth.token.email))).data.active == true;
+    }
+
+    function isAdmin() {
+      return isFounderAdmin() || isCoAdmin();
+    }
+
+    function isAuthorizedModerator() {
+      return isVerified() && (
+        request.auth.token.email.lower() == 'namoesports01@gmail.com' ||
+        (
+          ('email' in request.auth.token)
+          && exists(/databases/$(database)/documents/moderators/$(emailToKey(request.auth.token.email)))
+          && get(/databases/$(database)/documents/moderators/$(emailToKey(request.auth.token.email))).data.active == true
+        )
+      );
+    }
+
+    function modApproved() {
+      return isAuthorizedModerator()
+        && ('email' in request.auth.token)
+        && exists(/databases/$(database)/documents/moderatorApprovals/$(emailToKey(request.auth.token.email)))
+        && get(/databases/$(database)/documents/moderatorApprovals/$(emailToKey(request.auth.token.email))).data.status == 'approved';
+    }
+
+    function modPerm(key) {
+      return modApproved()
+        && exists(/databases/$(database)/documents/moderatorPermissions/namoesports01)
+        && get(/databases/$(database)/documents/moderatorPermissions/namoesports01).data[key] == true;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptionalNumber(data, key) {
+      return !(key in data) || (data[key] is number);
+    }
+
+    function isOptionalBool(data, key) {
+      return !(key in data) || (data[key] is bool);
+    }
+
+    // ---------- Existing Validation Blueprints ----------
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'username', 'isBanned', 'isPremium', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'username', 'photoURL', 'gameName', 'inGameId',
+          'primaryTeamId', 'primaryTeamName', 'matchesPlayed', 'wins', 'kills',
+          'isBanned', 'isPremium', 'modSymbol', 'referralCode', 'referredByCode',
+          'rewardPoints', 'dailyStreak', 'lastDailyClaimDate', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.username is string && data.username.size() >= 2 && data.username.size() <= 40
+        && isOptionalString(data, 'photoURL', 120000)
+        && isOptionalString(data, 'gameName', 60)
+        && isOptionalString(data, 'inGameId', 40)
+        && isOptionalString(data, 'primaryTeamId', 128)
+        && isOptionalString(data, 'primaryTeamName', 80)
+        && isOptionalNumber(data, 'matchesPlayed')
+        && isOptionalNumber(data, 'wins')
+        && isOptionalNumber(data, 'kills')
+        && data.isBanned is bool
+        && data.isPremium is bool
+        && isOptionalString(data, 'modSymbol', 20)
+        && isOptionalString(data, 'referralCode', 24)
+        && isOptionalString(data, 'referredByCode', 24)
+        && isOptionalNumber(data, 'rewardPoints')
+        && isOptionalNumber(data, 'dailyStreak')
+        && isOptionalString(data, 'lastDailyClaimDate', 20)
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidUserPrivate(data) {
+      return data.keys().hasAll(['uid', 'email', 'membershipStatus', 'paymentVerified', 'freeScrimSlotAvailable', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'email', 'whatsapp', 'instagram', 'membershipStatus',
+          'membershipExpiry', 'paymentVerified', 'freeScrimSlotAvailable', 'updatedAt'
+        ])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.email is string && data.email.size() <= 160
+        && isOptionalString(data, 'whatsapp', 24)
+        && isOptionalString(data, 'instagram', 120)
+        && data.membershipStatus in ['none', 'pending_verification', 'active', 'expired']
+        && isOptionalString(data, 'membershipExpiry', 40)
+        && data.paymentVerified is bool
+        && data.freeScrimSlotAvailable is bool
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidEvent(data) {
+      return data.keys().hasAll(['title', 'eventType', 'game', 'format', 'eventDate', 'totalSlots', 'filledSlots', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'title', 'eventType', 'game', 'format', 'bannerUrl', 'prizePool', 'registrationFee',
+          'eventDate', 'eventTime', 'registrationDeadline', 'totalSlots', 'filledSlots',
+          'status', 'rules', 'scheduleText', 'winnersSummary', 'resultsPublished',
+          'resultsVerified', 'scoringSystem', 'certificateTemplateId',
+          'durationHours', 'seriesDays', 'autoBookEnabled', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+        && data.eventType in ['tournament', 'scrim']
+        && data.game is string && data.game.size() >= 1 && data.game.size() <= 60
+        && data.format is string && data.format.size() >= 1 && data.format.size() <= 60
+        && isOptionalString(data, 'bannerUrl', 500)
+        && isOptionalString(data, 'prizePool', 60)
+        && isOptionalString(data, 'registrationFee', 40)
+        && data.eventDate is string && data.eventDate.size() <= 30
+        && isOptionalString(data, 'eventTime', 30)
+        && isOptionalString(data, 'registrationDeadline', 40)
+        && data.totalSlots is number && data.totalSlots >= 1 && data.totalSlots <= 500
+        && data.filledSlots is number && data.filledSlots >= 0 && data.filledSlots <= 500
+        && data.status in ['draft', 'open', 'closed', 'live', 'completed', 'inactive']
+        && isOptionalString(data, 'rules', 4000)
+        && isOptionalString(data, 'scheduleText', 2000)
+        && isOptionalString(data, 'winnersSummary', 1000)
+        && isOptionalBool(data, 'resultsPublished')
+        && isOptionalBool(data, 'resultsVerified')
+        && isOptionalString(data, 'scoringSystem', 80)
+        && isOptionalString(data, 'certificateTemplateId', 128)
+        && isOptionalNumber(data, 'durationHours')
+        && isOptionalNumber(data, 'seriesDays')
+        && isOptionalBool(data, 'autoBookEnabled')
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidEventLobby(data) {
+      return data.keys().hasAll(['eventId', 'roomId', 'published', 'allowedUids', 'updatedAt'])
+        && data.keys().hasOnly(['eventId', 'roomId', 'password', 'mapName', 'notes', 'published', 'allowedUids', 'updatedAt'])
+        && data.eventId is string && data.eventId.size() <= 128
+        && data.roomId is string && data.roomId.size() <= 80
+        && isOptionalString(data, 'password', 80)
+        && isOptionalString(data, 'mapName', 60)
+        && isOptionalString(data, 'notes', 500)
+        && data.published is bool
+        && data.allowedUids is list && data.allowedUids.size() <= 120
+        && (data.allowedUids.size() == 0 || data.allowedUids[0] is string)
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidPlayerEntry(p) {
+      return p is map
+        && p.keys().hasAll(['name', 'ign', 'inGameId'])
+        && p.keys().hasOnly(['name', 'ign', 'inGameId'])
+        && p.name is string && p.name.size() >= 1 && p.name.size() <= 60
+        && p.ign is string && p.ign.size() >= 1 && p.ign.size() <= 40
+        && p.inGameId is string && p.inGameId.size() >= 1 && p.inGameId.size() <= 40;
+    }
+
+    function isValidTeam(data) {
+      return data.keys().hasAll(['teamName', 'captainUid', 'captainName', 'game', 'players', 'isBanned', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'teamName', 'tag', 'logoUrl', 'captainUid', 'captainName', 'game',
+          'description', 'players', 'substitute', 'isBanned', 'banReason', 'createdAt', 'updatedAt'
+        ])
+        && data.teamName is string && data.teamName.size() >= 2 && data.teamName.size() <= 60
+        && isOptionalString(data, 'tag', 10)
+        && isOptionalString(data, 'logoUrl', 150000)
+        && data.captainUid is string && data.captainUid.size() >= 1 && data.captainUid.size() <= 128
+        && data.captainName is string && data.captainName.size() >= 2 && data.captainName.size() <= 80
+        && data.game is string && data.game.size() >= 1 && data.game.size() <= 60
+        && isOptionalString(data, 'description', 500)
+        && data.players is list && data.players.size() == 4
+        && isValidPlayerEntry(data.players[0])
+        && isValidPlayerEntry(data.players[1])
+        && isValidPlayerEntry(data.players[2])
+        && isValidPlayerEntry(data.players[3])
+        && (!('substitute' in data) || data.substitute == null || isValidPlayerEntry(data.substitute))
+        && data.isBanned is bool
+        && isOptionalString(data, 'banReason', 250)
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidTeamPrivate(data) {
+      return data.keys().hasAll(['teamId', 'captainUid', 'teamAdminEmail', 'teamWhatsapp', 'updatedAt'])
+        && data.keys().hasOnly(['teamId', 'captainUid', 'teamAdminEmail', 'teamWhatsapp', 'updatedAt'])
+        && data.teamId is string && data.teamId.size() <= 128
+        && data.captainUid is string && data.captainUid.size() <= 128
+        && data.teamAdminEmail is string && data.teamAdminEmail.size() <= 160
+        && data.teamWhatsapp is string && data.teamWhatsapp.size() <= 24
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidRegistration(data) {
+      return data.keys().hasAll(['registrationCode', 'eventId', 'eventTitle', 'eventType', 'teamId', 'teamName', 'captainUid', 'captainName', 'players', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'registrationCode', 'eventId', 'eventTitle', 'eventType', 'teamId', 'teamName',
+          'teamLogoUrl', 'captainUid', 'captainName', 'players', 'substitute', 'status',
+          'slotNumber', 'usedFreeScrim', 'priorityRequested', 'agreedTerms',
+          'isPremiumMember', 'autoBookRequested', 'createdAt', 'updatedAt'
+        ])
+        && data.registrationCode is string && data.registrationCode.size() >= 4 && data.registrationCode.size() <= 32
+        && data.eventId is string && data.eventId.size() >= 1 && data.eventId.size() <= 128
+        && data.eventTitle is string && data.eventTitle.size() <= 120
+        && data.eventType in ['tournament', 'scrim']
+        && data.teamId is string && data.teamId.size() >= 1 && data.teamId.size() <= 128
+        && data.teamName is string && data.teamName.size() <= 60
+        && isOptionalString(data, 'teamLogoUrl', 150000)
+        && data.captainUid is string && data.captainUid.size() <= 128
+        && data.captainName is string && data.captainName.size() <= 80
+        && data.players is list && data.players.size() == 4
+        && isValidPlayerEntry(data.players[0])
+        && isValidPlayerEntry(data.players[1])
+        && isValidPlayerEntry(data.players[2])
+        && isValidPlayerEntry(data.players[3])
+        && (!('substitute' in data) || data.substitute == null || isValidPlayerEntry(data.substitute))
+        && data.status in ['pending', 'approved', 'rejected', 'waitlisted']
+        && isOptionalNumber(data, 'slotNumber')
+        && isOptionalBool(data, 'usedFreeScrim')
+        && isOptionalBool(data, 'priorityRequested')
+        && isOptionalBool(data, 'agreedTerms')
+        && isOptionalBool(data, 'isPremiumMember')
+        && isOptionalBool(data, 'autoBookRequested')
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.keys().hasAll(['teamId', 'teamName', 'period', 'matchesPlayed', 'wins', 'kills', 'killPoints', 'placementPoints', 'officialTotal', 'premiumBonus', 'updatedAt'])
+        && data.keys().hasOnly([
+          'teamId', 'teamName', 'teamLogoUrl', 'eventId', 'game', 'period',
+          'matchesPlayed', 'wins', 'kills', 'killPoints', 'placementPoints',
+          'officialTotal', 'premiumBonus', 'updatedAt'
+        ])
+        && data.teamId is string && data.teamId.size() <= 128
+        && data.teamName is string && data.teamName.size() >= 1 && data.teamName.size() <= 60
+        && isOptionalString(data, 'teamLogoUrl', 150000)
+        && isOptionalString(data, 'eventId', 128)
+        && isOptionalString(data, 'game', 60)
+        && data.period in ['daily', 'weekly', 'monthly', 'overall']
+        && data.matchesPlayed is number && data.matchesPlayed >= 0
+        && data.wins is number && data.wins >= 0
+        && data.kills is number && data.kills >= 0
+        && data.killPoints is number && data.killPoints >= 0
+        && data.placementPoints is number && data.placementPoints >= 0
+        && data.officialTotal is number && data.officialTotal >= 0
+        && data.premiumBonus is number && data.premiumBonus >= 0
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidScoreAuditLog(data) {
+      return data.keys().hasAll(['entryId', 'teamName', 'period', 'previousOfficial', 'newOfficial', 'previousBonus', 'newBonus', 'reason', 'adminEmail', 'createdAt'])
+        && data.keys().hasOnly(['entryId', 'teamName', 'period', 'previousOfficial', 'newOfficial', 'previousBonus', 'newBonus', 'reason', 'adminEmail', 'createdAt'])
+        && data.entryId is string && data.entryId.size() <= 128
+        && data.teamName is string && data.teamName.size() <= 80
+        && data.period is string && data.period.size() <= 30
+        && data.previousOfficial is number
+        && data.newOfficial is number
+        && data.previousBonus is number
+        && data.newBonus is number
+        && data.reason is string && data.reason.size() >= 2 && data.reason.size() <= 500
+        && data.adminEmail is string && data.adminEmail.size() <= 160
+        && data.createdAt is string && data.createdAt.size() <= 40;
+    }
+
+    function isValidStream(data) {
+      return data.keys().hasAll(['title', 'streamerName', 'streamerUid', 'status', 'viewerCount', 'isHighlight', 'recordingEnabled', 'allowReplay', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'title', 'description', 'streamerName', 'streamerUid', 'eventId',
+          'status', 'embedUrl', 'thumbnailUrl', 'viewerCount',
+          'isHighlight', 'recordingEnabled', 'allowReplay', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 140
+        && isOptionalString(data, 'description', 1000)
+        && data.streamerName is string && data.streamerName.size() <= 80
+        && data.streamerUid is string && data.streamerUid.size() <= 128
+        && isOptionalString(data, 'eventId', 128)
+        && data.status in ['upcoming', 'live', 'ended']
+        && isOptionalString(data, 'embedUrl', 500)
+        && isOptionalString(data, 'thumbnailUrl', 500)
+        && data.viewerCount is number && data.viewerCount >= 0
+        && data.isHighlight is bool
+        && data.recordingEnabled is bool
+        && data.allowReplay is bool
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidStreamSecret(data) {
+      return data.keys().hasAll(['streamId', 'streamerUid', 'rtmpUrl', 'streamKey', 'updatedAt'])
+        && data.keys().hasOnly(['streamId', 'streamerUid', 'rtmpUrl', 'streamKey', 'updatedAt'])
+        && data.streamId is string && data.streamId.size() <= 128
+        && data.streamerUid is string && data.streamerUid.size() <= 128
+        && data.rtmpUrl is string && data.rtmpUrl.size() <= 300
+        && data.streamKey is string && data.streamKey.size() <= 200
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidStreamMessage(data) {
+      return data.keys().hasAll(['senderUid', 'senderName', 'text', 'isAdmin', 'createdAt'])
+        && data.keys().hasOnly(['senderUid', 'senderName', 'text', 'isAdmin', 'isPremium', 'createdAt'])
+        && data.senderUid is string && data.senderUid == request.auth.uid
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 400
+        && data.isAdmin is bool
+        && isOptionalBool(data, 'isPremium')
+        && data.createdAt is string && data.createdAt.size() <= 40;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['title', 'message', 'category', 'targetAudience', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly(['title', 'message', 'category', 'targetAudience', 'targetId', 'scheduledFor', 'createdBy', 'createdAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 600
+        && data.category in ['announcement', 'registration', 'lobby', 'live', 'results', 'system', 'certificate', 'premium']
+        && data.targetAudience in ['all', 'user', 'team', 'game', 'event']
+        && isOptionalString(data, 'targetId', 128)
+        && isOptionalString(data, 'scheduledFor', 40)
+        && data.createdBy is string && data.createdBy.size() <= 160
+        && data.createdAt is string && data.createdAt.size() <= 40;
+    }
+
+    function isValidSupportTicket(data) {
+      return data.keys().hasAll(['userId', 'userName', 'subject', 'category', 'status', 'unreadByAdmin', 'unreadByUser', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'userName', 'subject', 'category', 'status', 'assignedModerator', 'lastMessage', 'unreadByAdmin', 'unreadByUser', 'createdAt', 'updatedAt'])
+        && data.userId is string && data.userId.size() <= 128
+        && data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 80
+        && data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 120
+        && data.category in ['registration', 'tournament', 'scrims', 'premium', 'technical', 'report', 'cancellation', 'slots']
+        && data.status in ['open', 'pending', 'active', 'resolved', 'closed']
+        && isOptionalString(data, 'assignedModerator', 160)
+        && isOptionalString(data, 'lastMessage', 200)
+        && data.unreadByAdmin is bool
+        && data.unreadByUser is bool
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidSupportMessage(data) {
+      return data.keys().hasAll(['senderUid', 'senderName', 'senderRole', 'text', 'createdAt'])
+        && data.keys().hasOnly(['senderUid', 'senderName', 'senderRole', 'text', 'screenshotUrl', 'videoUrl', 'linkUrl', 'fileName', 'createdAt'])
+        && data.senderUid is string && data.senderUid == request.auth.uid
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80
+        && data.senderRole in ['user', 'admin', 'moderator']
+        && data.text is string && data.text.size() <= 1500
+        && isOptionalString(data, 'screenshotUrl', 150000)
+        && isOptionalString(data, 'videoUrl', 400000)
+        && isOptionalString(data, 'linkUrl', 500)
+        && isOptionalString(data, 'fileName', 120)
+        && data.createdAt is string && data.createdAt.size() <= 40;
+    }
+
+    function isValidCmsSection(data) {
+      return data.keys().hasAll(['sectionKey', 'active', 'updatedAt'])
+        && data.keys().hasOnly([
+          'sectionKey', 'title', 'subtitle', 'body', 'bannerUrl', 'email',
+          'contactPhone', 'instagramUrl', 'youtubeUrl', 'discordUrl', 'twitterUrl', 'active', 'updatedAt'
+        ])
+        && data.sectionKey is string && data.sectionKey.size() <= 64
+        && isOptionalString(data, 'title', 160)
+        && isOptionalString(data, 'subtitle', 400)
+        && isOptionalString(data, 'body', 5000)
+        && isOptionalString(data, 'bannerUrl', 500)
+        && isOptionalString(data, 'email', 160)
+        && isOptionalString(data, 'contactPhone', 60)
+        && isOptionalString(data, 'instagramUrl', 300)
+        && isOptionalString(data, 'youtubeUrl', 300)
+        && isOptionalString(data, 'discordUrl', 300)
+        && isOptionalString(data, 'twitterUrl', 300)
+        && data.active is bool
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidPremiumRequest(data) {
+      return data.keys().hasAll(['userId', 'userName', 'planName', 'priceInr', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'userName', 'teamName', 'contactEmail', 'planName', 'priceInr', 'status', 'note', 'createdAt', 'updatedAt'])
+        && data.userId is string && data.userId.size() <= 128
+        && data.userName is string && data.userName.size() <= 80
+        && isOptionalString(data, 'teamName', 80)
+        && isOptionalString(data, 'contactEmail', 160)
+        && data.planName is string && data.planName.size() <= 60
+        && data.priceInr is number && data.priceInr == 199
+        && data.status in ['pending_verification', 'active', 'expired', 'rejected']
+        && isOptionalString(data, 'note', 400)
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll(['action', 'module', 'details', 'adminEmail', 'createdAt'])
+        && data.keys().hasOnly(['action', 'module', 'targetId', 'targetLabel', 'details', 'adminEmail', 'createdAt'])
+        && data.action is string && data.action.size() <= 100
+        && data.module is string && data.module.size() <= 60
+        && isOptionalString(data, 'targetId', 128)
+        && isOptionalString(data, 'targetLabel', 160)
+        && data.details is string && data.details.size() <= 800
+        && data.adminEmail is string && data.adminEmail.size() <= 160
+        && data.createdAt is string && data.createdAt.size() <= 40;
+    }
+
+    function isValidBanRecord(data) {
+      return data.keys().hasAll(['targetType', 'targetId', 'targetName', 'reason', 'active', 'bannedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['targetType', 'targetId', 'targetName', 'reason', 'active', 'bannedBy', 'createdAt', 'updatedAt'])
+        && data.targetType in ['user', 'team']
+        && data.targetId is string && data.targetId.size() <= 128
+        && data.targetName is string && data.targetName.size() <= 80
+        && data.reason is string && data.reason.size() <= 400
+        && data.active is bool
+        && data.bannedBy is string && data.bannedBy.size() <= 160
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    // ---------- New Advanced Modules Validation ----------
+    function isValidPointTable(data) {
+      return data.keys().hasAll(['title', 'game', 'standingScope', 'scoringRuleName', 'columns', 'rows', 'published', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'title', 'eventId', 'eventTitle', 'game', 'standingScope', 'scoringRuleName',
+          'columns', 'rows', 'published', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && isOptionalString(data, 'eventId', 128)
+        && isOptionalString(data, 'eventTitle', 120)
+        && data.game is string && data.game.size() <= 60
+        && data.standingScope in ['daily', 'weekly', 'overall']
+        && data.scoringRuleName is string && data.scoringRuleName.size() <= 80
+        && data.columns is list && data.columns.size() <= 30
+        && data.rows is list && data.rows.size() <= 80
+        && data.published is bool
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidCertificate(data) {
+      return data.keys().hasAll(['certificateCode', 'certType', 'tournamentName', 'teamName', 'playerName', 'achievement', 'issueDate', 'published', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'certificateCode', 'certType', 'eventId', 'tournamentName', 'teamName', 'playerName',
+          'ownerUid', 'achievement', 'issueDate', 'signatureText', 'bgImageUrl', 'eventLogoUrl',
+          'showNamoLogo', 'primaryColor', 'accentColor', 'fontFamily', 'published', 'createdAt', 'updatedAt'
+        ])
+        && data.certificateCode is string && data.certificateCode.size() <= 40
+        && data.certType in ['Winner', 'Runner-up', 'Third Place', 'MVP', 'Participation', 'Best Team', 'Custom Recognition']
+        && isOptionalString(data, 'eventId', 128)
+        && data.tournamentName is string && data.tournamentName.size() <= 120
+        && data.teamName is string && data.teamName.size() <= 80
+        && data.playerName is string && data.playerName.size() <= 80
+        && isOptionalString(data, 'ownerUid', 128)
+        && data.achievement is string && data.achievement.size() <= 160
+        && data.issueDate is string && data.issueDate.size() <= 40
+        && isOptionalString(data, 'signatureText', 80)
+        && isOptionalString(data, 'bgImageUrl', 150000)
+        && isOptionalString(data, 'eventLogoUrl', 150000)
+        && isOptionalBool(data, 'showNamoLogo')
+        && isOptionalString(data, 'primaryColor', 20)
+        && isOptionalString(data, 'accentColor', 20)
+        && isOptionalString(data, 'fontFamily', 40)
+        && data.published is bool
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidGame(data) {
+      return data.keys().hasAll(['name', 'category', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'slug', 'category', 'logoUrl', 'bannerUrl', 'scoringPreset', 'active', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && isOptionalString(data, 'slug', 60)
+        && data.category is string && data.category.size() <= 40
+        && isOptionalString(data, 'logoUrl', 150000)
+        && isOptionalString(data, 'bannerUrl', 150000)
+        && isOptionalString(data, 'scoringPreset', 80)
+        && data.active is bool
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidTemplate(data) {
+      return data.keys().hasAll(['name', 'category', 'status', 'content', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'category', 'game', 'status', 'content', 'metadata', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.category is string && data.category.size() <= 60
+        && isOptionalString(data, 'game', 60)
+        && data.status in ['draft', 'published', 'archived']
+        && data.content is string && data.content.size() <= 6000
+        && (!('metadata' in data) || data.metadata is map)
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidModeratorPermissions(data) {
+      return data.keys().hasAll([
+        'email', 'canViewRegistrations', 'canApproveRegistrations', 'canManageSlots',
+        'canViewSupport', 'canReplySupport', 'canSendNotifications', 'canReportSuspicious', 'updatedAt'
+      ])
+        && data.keys().hasOnly([
+          'email', 'canViewRegistrations', 'canApproveRegistrations', 'canManageSlots', 'canCreateEvents',
+          'canViewSupport', 'canReplySupport', 'canSendNotifications', 'canReportSuspicious', 'updatedAt'
+        ])
+        && data.email is string && data.email == 'namoesports01@gmail.com'
+        && data.canViewRegistrations is bool
+        && data.canApproveRegistrations is bool
+        && data.canManageSlots is bool
+        && isOptionalBool(data, 'canCreateEvents')
+        && data.canViewSupport is bool
+        && data.canReplySupport is bool
+        && data.canSendNotifications is bool
+        && data.canReportSuspicious is bool
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidModeratorApproval(data) {
+      return data.keys().hasAll(['email', 'displayName', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'displayName', 'status', 'note', 'approvedBy', 'createdAt', 'updatedAt'])
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.status in ['pending', 'approved', 'rejected']
+        && isOptionalString(data, 'note', 300)
+        && isOptionalString(data, 'approvedBy', 160)
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidSiteSetting(data) {
+      return data.keys().hasAll(['key', 'config', 'updatedAt'])
+        && data.keys().hasOnly(['key', 'config', 'updatedAt'])
+        && data.key is string && data.key.size() <= 40
+        && data.config is map
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidSuspiciousReport(data) {
+      return data.keys().hasAll(['reporterEmail', 'targetType', 'targetName', 'reason', 'status', 'createdAt'])
+        && data.keys().hasOnly(['reporterEmail', 'targetType', 'targetId', 'targetName', 'reason', 'status', 'createdAt'])
+        && data.reporterEmail is string && data.reporterEmail.size() <= 160
+        && data.targetType in ['player', 'team']
+        && isOptionalString(data, 'targetId', 128)
+        && data.targetName is string && data.targetName.size() <= 80
+        && data.reason is string && data.reason.size() <= 600
+        && data.status in ['open', 'reviewed', 'actioned', 'dismissed']
+        && data.createdAt is string && data.createdAt.size() <= 40;
+    }
+
+    function isValidModeratorEntry(data) {
+      return data.keys().hasAll(['email', 'displayName', 'symbol', 'symbolLabel', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'displayName', 'symbol', 'symbolLabel', 'active', 'createdAt', 'updatedAt'])
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.symbol is string && data.symbol.size() >= 1 && data.symbol.size() <= 16
+        && data.symbolLabel is string && data.symbolLabel.size() >= 1 && data.symbolLabel.size() <= 20
+        && data.active is bool
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidCoAdmin(data) {
+      return data.keys().hasAll(['email', 'displayName', 'active', 'addedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'displayName', 'roleLabel', 'notes', 'active', 'addedBy', 'createdAt', 'updatedAt'])
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && isOptionalString(data, 'roleLabel', 30)
+        && isOptionalString(data, 'notes', 200)
+        && data.active is bool
+        && data.addedBy is string && data.addedBy.size() <= 160
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidAdBanner(data) {
+      return data.keys().hasAll(['title', 'description', 'placement', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'description', 'bannerUrl', 'ctaText', 'ctaUrl', 'placement', 'active', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+        && data.description is string && data.description.size() <= 400
+        && isOptionalString(data, 'bannerUrl', 150000)
+        && isOptionalString(data, 'ctaText', 40)
+        && isOptionalString(data, 'ctaUrl', 500)
+        && data.placement in ['home_top', 'home_mid', 'bottom_strip']
+        && data.active is bool
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidCollabRequest(data) {
+      return data.keys().hasAll(['name', 'organization', 'email', 'proposal', 'agreedRules', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'organization', 'email', 'whatsapp', 'proposal', 'bannerUrl', 'agreedRules', 'status', 'adminNote', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && data.organization is string && data.organization.size() >= 2 && data.organization.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && isOptionalString(data, 'whatsapp', 30)
+        && data.proposal is string && data.proposal.size() >= 5 && data.proposal.size() <= 1500
+        && isOptionalString(data, 'bannerUrl', 150000)
+        && data.agreedRules is bool && data.agreedRules == true
+        && data.status in ['pending', 'contacted', 'approved', 'rejected']
+        && isOptionalString(data, 'adminNote', 500)
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidDailyTask(data) {
+      return data.keys().hasAll(['title', 'description', 'targetCount', 'rewardPoints', 'category', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'description', 'targetCount', 'rewardPoints', 'category', 'active', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+        && data.description is string && data.description.size() <= 600
+        && data.targetCount is number && data.targetCount >= 1 && data.targetCount <= 100
+        && data.rewardPoints is number && data.rewardPoints >= 1 && data.rewardPoints <= 5000
+        && data.category in ['lobby', 'tournament', 'social', 'daily']
+        && data.active is bool
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidTaskClaim(data) {
+      return data.keys().hasAll(['taskId', 'taskTitle', 'userId', 'userName', 'rewardPoints', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['taskId', 'taskTitle', 'userId', 'userName', 'teamName', 'ticketRef', 'proofUrl', 'proofNote', 'rewardPoints', 'status', 'createdAt', 'updatedAt'])
+        && data.taskId is string && data.taskId.size() <= 128
+        && data.taskTitle is string && data.taskTitle.size() <= 120
+        && data.userId is string && data.userId.size() <= 128
+        && data.userName is string && data.userName.size() <= 80
+        && isOptionalString(data, 'teamName', 80)
+        && isOptionalString(data, 'ticketRef', 128)
+        && isOptionalString(data, 'proofUrl', 150000)
+        && isOptionalString(data, 'proofNote', 600)
+        && data.rewardPoints is number && data.rewardPoints >= 0 && data.rewardPoints <= 5000
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidDailyClaim(data) {
+      return data.keys().hasAll(['userId', 'claimDate', 'rewardPoints', 'streakDay', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'claimDate', 'rewardPoints', 'streakDay', 'createdAt'])
+        && data.userId is string && data.userId == request.auth.uid
+        && data.claimDate is string && data.claimDate.size() <= 20
+        && data.rewardPoints is number && data.rewardPoints >= 1 && data.rewardPoints <= 100
+        && data.streakDay is number && data.streakDay >= 1
+        && data.createdAt is string && data.createdAt.size() <= 40;
+    }
+
+    function isValidReferral(data) {
+      return data.keys().hasAll(['referrerUid', 'referrerCode', 'referredUid', 'referredName', 'bonusPoints', 'createdAt'])
+        && data.keys().hasOnly(['referrerUid', 'referrerCode', 'referredUid', 'referredName', 'bonusPoints', 'createdAt'])
+        && data.referrerUid is string && data.referrerUid.size() <= 128
+        && data.referrerCode is string && data.referrerCode.size() >= 3 && data.referrerCode.size() <= 24
+        && data.referredUid is string && data.referredUid == request.auth.uid
+        && data.referredName is string && data.referredName.size() <= 80
+        && data.bonusPoints is number && data.bonusPoints >= 0 && data.bonusPoints <= 500
+        && data.createdAt is string && data.createdAt.size() <= 40;
+    }
+
+    // ---------- Connection Check ----------
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // ---------- Admin & Moderator RBAC ----------
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && isAdmin();
+      allow list: if isAdmin();
+      allow write: if false;
+    }
+
+    match /coAdmins/{emailKey} {
+      allow get: if isValidId(emailKey) && (
+        isFounderAdmin() ||
+        (isVerified() && ('email' in request.auth.token) && emailToKey(request.auth.token.email) == emailKey)
+      );
+      allow list: if isFounderAdmin();
+      allow create, update: if isValidId(emailKey) && isFounderAdmin() && isValidCoAdmin(incoming());
+      allow delete: if isValidId(emailKey) && isFounderAdmin();
+    }
+
+    match /moderatorPermissions/{modKey} {
+      allow get: if isValidId(modKey) && (isAdmin() || isAuthorizedModerator());
+      allow list: if isAdmin();
+      allow create, update: if isValidId(modKey) && isAdmin() && isValidModeratorPermissions(incoming());
+      allow delete: if isValidId(modKey) && isAdmin();
+    }
+
+    match /moderatorApprovals/{emailKey} {
+      allow get: if isValidId(emailKey) && (
+        isAdmin() ||
+        (isVerified() && ('email' in request.auth.token) && emailToKey(request.auth.token.email) == emailKey)
+      );
+      allow list: if isAdmin();
+      allow create: if isValidId(emailKey)
+        && isAuthorizedModerator()
+        && ('email' in request.auth.token)
+        && emailToKey(request.auth.token.email) == emailKey
+        && isValidModeratorApproval(incoming())
+        && incoming().status == 'pending';
+      allow update: if isValidId(emailKey) && isValidModeratorApproval(incoming()) && (
+        isFounderAdmin() ||
+        (
+          isAuthorizedModerator()
+          && ('email' in request.auth.token)
+          && emailToKey(request.auth.token.email) == emailKey
+          && existing().status == 'rejected'
+          && incoming().status == 'pending'
+        )
+      );
+      allow delete: if isValidId(emailKey) && isFounderAdmin();
+    }
+
+    match /moderatorLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && (isAdmin() || isAuthorizedModerator()) && isValidActivityLog(incoming());
+      allow update, delete: if false;
+    }
+
+    match /suspiciousReports/{reportId} {
+      allow get: if isValidId(reportId) && (isAdmin() || isAuthorizedModerator());
+      allow list: if isAdmin() || isAuthorizedModerator();
+      allow create: if isValidId(reportId) && (isAdmin() || modPerm('canReportSuspicious')) && isValidSuspiciousReport(incoming());
+      allow update: if isValidId(reportId) && isAdmin() && isValidSuspiciousReport(incoming());
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+
+    // ---------- Users ----------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn();
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isValidId(userId)
+        && isVerified()
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().isBanned == false
+        && incoming().isPremium == false;
+      allow update: if isValidId(userId)
+        && isVerified()
+        && isValidUserProfile(incoming())
+        && (
+          isAdmin() ||
+          (
+            isOwner(userId)
+            && incoming().uid == existing().uid
+            && incoming().createdAt == existing().createdAt
+            && incoming().isBanned == existing().isBanned
+            && incoming().isPremium == existing().isPremium
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'username', 'photoURL', 'gameName', 'inGameId',
+              'primaryTeamId', 'primaryTeamName', 'referralCode', 'referredByCode',
+              'dailyStreak', 'lastDailyClaimDate', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /usersPrivate/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isVerified()
+        && isOwner(userId)
+        && isValidUserPrivate(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().membershipStatus == 'none'
+        && incoming().paymentVerified == false
+        && incoming().freeScrimSlotAvailable == false;
+      allow update: if isValidId(userId)
+        && isVerified()
+        && isValidUserPrivate(incoming())
+        && (
+          isAdmin() ||
+          (
+            isOwner(userId)
+            && incoming().uid == existing().uid
+            && incoming().membershipStatus == existing().membershipStatus
+            && incoming().paymentVerified == existing().paymentVerified
+            && incoming().freeScrimSlotAvailable == existing().freeScrimSlotAvailable
+            && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'whatsapp', 'instagram', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // ---------- Events & Lobby ----------
+    match /events/{eventId} {
+      allow get: if isValidId(eventId);
+      allow list: if true;
+      allow create: if isValidId(eventId) && (isAdmin() || modPerm('canCreateEvents')) && isValidEvent(incoming());
+      allow update: if isValidId(eventId) && isValidEvent(incoming()) && (
+        isAdmin() ||
+        modPerm('canCreateEvents') ||
+        (modPerm('canManageSlots') && incoming().diff(existing()).affectedKeys().hasOnly(['filledSlots', 'updatedAt']))
+      );
+      allow delete: if isValidId(eventId) && isAdmin();
+    }
+
+    match /eventLobby/{eventId} {
+      allow get: if isValidId(eventId) && (
+        isAdmin() ||
+        (isSignedIn() && existing().published == true && request.auth.uid in existing().allowedUids)
+      );
+      allow list: if isAdmin();
+      allow create, update: if isValidId(eventId) && isAdmin() && isValidEventLobby(incoming());
+      allow delete: if isValidId(eventId) && isAdmin();
+    }
+
+    // ---------- Teams ----------
+    match /teams/{teamId} {
+      allow get: if isValidId(teamId);
+      allow list: if true;
+      allow create: if isValidId(teamId)
+        && isVerified()
+        && isValidTeam(incoming())
+        && incoming().captainUid == request.auth.uid
+        && incoming().isBanned == false;
+      allow update: if isValidId(teamId)
+        && isVerified()
+        && isValidTeam(incoming())
+        && (
+          isAdmin() ||
+          (
+            existing().captainUid == request.auth.uid
+            && incoming().captainUid == existing().captainUid
+            && incoming().createdAt == existing().createdAt
+            && incoming().isBanned == existing().isBanned
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'teamName', 'tag', 'logoUrl', 'captainName', 'game',
+              'description', 'players', 'substitute', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(teamId) && (isAdmin() || (isVerified() && existing().captainUid == request.auth.uid));
+    }
+
+    match /teamPrivate/{teamId} {
+      allow get: if isValidId(teamId) && (isAdmin() || (isSignedIn() && existing().captainUid == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.captainUid == request.auth.uid);
+      allow create: if isValidId(teamId)
+        && isVerified()
+        && isValidTeamPrivate(incoming())
+        && incoming().captainUid == request.auth.uid;
+      allow update: if isValidId(teamId)
+        && isVerified()
+        && isValidTeamPrivate(incoming())
+        && (
+          isAdmin() ||
+          (
+            existing().captainUid == request.auth.uid
+            && incoming().captainUid == existing().captainUid
+            && incoming().teamId == existing().teamId
+            && incoming().diff(existing()).affectedKeys().hasOnly(['teamAdminEmail', 'teamWhatsapp', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(teamId) && isAdmin();
+    }
+
+    // ---------- Registrations ----------
+    match /registrations/{registrationId} {
+      allow get: if isValidId(registrationId) && (
+        isAdmin() || modPerm('canViewRegistrations') || (isSignedIn() && existing().captainUid == request.auth.uid)
+      );
+      allow list: if isAdmin() || modPerm('canViewRegistrations') || (isSignedIn() && resource.data.captainUid == request.auth.uid);
+      allow create: if isValidId(registrationId)
+        && isVerified()
+        && isValidRegistration(incoming())
+        && incoming().captainUid == request.auth.uid
+        && incoming().status == 'pending'
+        && exists(/databases/$(database)/documents/events/$(incoming().eventId))
+        && exists(/databases/$(database)/documents/teams/$(incoming().teamId))
+        && get(/databases/$(database)/documents/teams/$(incoming().teamId)).data.captainUid == request.auth.uid
+        && get(/databases/$(database)/documents/teams/$(incoming().teamId)).data.isBanned == false
+        && (!('isPremiumMember' in incoming()) || incoming().isPremiumMember == false || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isPremium == true);
+      allow update: if isValidId(registrationId) && isValidRegistration(incoming()) && (
+        isAdmin() ||
+        (modPerm('canApproveRegistrations') && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'slotNumber', 'updatedAt']))
+      );
+      allow delete: if isValidId(registrationId) && isAdmin();
+    }
+
+    // ---------- Leaderboard & Point Tables ----------
+    match /leaderboard/{entryId} {
+      allow get: if isValidId(entryId);
+      allow list: if true;
+      allow create, update: if isValidId(entryId) && isAdmin() && isValidLeaderboardEntry(incoming());
+      allow delete: if isValidId(entryId) && isAdmin();
+    }
+
+    match /scoreAuditLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && isAdmin() && isValidScoreAuditLog(incoming());
+      allow update, delete: if false;
+    }
+
+    match /pointTables/{tableId} {
+      allow get: if isValidId(tableId) && (isAdmin() || existing().published == true);
+      allow list: if isAdmin() || resource.data.published == true;
+      allow create, update: if isValidId(tableId) && isAdmin() && isValidPointTable(incoming());
+      allow delete: if isValidId(tableId) && isAdmin();
+    }
+
+    // ---------- Certificates ----------
+    match /certificates/{certId} {
+      allow get: if isValidId(certId) && (isAdmin() || existing().published == true);
+      allow list: if isAdmin() || resource.data.published == true;
+      allow create, update: if isValidId(certId) && isAdmin() && isValidCertificate(incoming());
+      allow delete: if isValidId(certId) && isAdmin();
+    }
+
+    // ---------- Games & Template Library ----------
+    match /games/{gameId} {
+      allow get: if isValidId(gameId);
+      allow list: if true;
+      allow create, update: if isValidId(gameId) && isAdmin() && isValidGame(incoming());
+      allow delete: if isValidId(gameId) && isAdmin();
+    }
+
+    match /templates/{templateId} {
+      allow get: if isValidId(templateId) && (isAdmin() || existing().status == 'published');
+      allow list: if isAdmin() || resource.data.status == 'published';
+      allow create, update: if isValidId(templateId) && isAdmin() && isValidTemplate(incoming());
+      allow delete: if isValidId(templateId) && isAdmin();
+    }
+
+    // ---------- Live Streaming ----------
+    match /streams/{streamId} {
+      allow get: if isValidId(streamId);
+      allow list: if true;
+      allow create: if isValidId(streamId) && isAdmin() && isValidStream(incoming());
+      allow update: if isValidId(streamId)
+        && isValidStream(incoming())
+        && (
+          isAdmin() ||
+          (
+            isVerified()
+            && existing().streamerUid == request.auth.uid
+            && incoming().streamerUid == existing().streamerUid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'title', 'description', 'embedUrl', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(streamId) && isAdmin();
+
+      match /messages/{messageId} {
+        allow get: if isValidId(streamId) && isValidId(messageId);
+        allow list: if true;
+        allow create: if isValidId(streamId)
+          && isValidId(messageId)
+          && isVerified()
+          && isValidStreamMessage(incoming())
+          && (incoming().isAdmin == false || isAdmin())
+          && (!('isPremium' in incoming()) || incoming().isPremium == false || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isPremium == true);
+        allow update: if false;
+        allow delete: if isValidId(streamId) && isValidId(messageId) && (isAdmin() || (isSignedIn() && existing().senderUid == request.auth.uid));
+      }
+    }
+
+    match /streamSecrets/{streamId} {
+      allow get: if isValidId(streamId) && (isAdmin() || (isVerified() && existing().streamerUid == request.auth.uid));
+      allow list: if isAdmin();
+      allow create, update: if isValidId(streamId) && isAdmin() && isValidStreamSecret(incoming());
+      allow delete: if isValidId(streamId) && isAdmin();
+    }
+
+    // ---------- Notifications ----------
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId);
+      allow list: if true;
+      allow create: if isValidId(notificationId) && (isAdmin() || modPerm('canSendNotifications')) && isValidNotification(incoming());
+      allow update: if isValidId(notificationId) && isAdmin() && isValidNotification(incoming());
+      allow delete: if isValidId(notificationId) && isAdmin();
+    }
+
+    // ---------- Support Chat ----------
+    match /supportTickets/{ticketId} {
+      allow get: if isValidId(ticketId) && (
+        isAdmin() || modPerm('canViewSupport') || (isSignedIn() && existing().userId == request.auth.uid)
+      );
+      allow list: if isAdmin() || modPerm('canViewSupport') || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(ticketId)
+        && isVerified()
+        && isValidSupportTicket(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'open';
+      allow update: if isValidId(ticketId)
+        && isVerified()
+        && isValidSupportTicket(incoming())
+        && (
+          isAdmin() ||
+          (
+            modPerm('canReplySupport')
+            && incoming().userId == existing().userId
+            && incoming().createdAt == existing().createdAt
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'lastMessage', 'unreadByAdmin', 'unreadByUser', 'updatedAt'])
+          ) ||
+          (
+            existing().userId == request.auth.uid
+            && incoming().userId == existing().userId
+            && incoming().createdAt == existing().createdAt
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'unreadByAdmin', 'unreadByUser', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(ticketId) && isAdmin();
+
+      match /messages/{messageId} {
+        allow get: if isValidId(ticketId) && isValidId(messageId) && (
+          isAdmin() || modPerm('canViewSupport') ||
+          (isSignedIn() && get(/databases/$(database)/documents/supportTickets/$(ticketId)).data.userId == request.auth.uid)
+        );
+        allow list: if isAdmin() || modPerm('canViewSupport') || (
+          isSignedIn() && get(/databases/$(database)/documents/supportTickets/$(ticketId)).data.userId == request.auth.uid
+        );
+        allow create: if isValidId(ticketId)
+          && isValidId(messageId)
+          && isVerified()
+          && isValidSupportMessage(incoming())
+          && (
+            (isAdmin() && incoming().senderRole == 'admin') ||
+            (modPerm('canReplySupport') && incoming().senderRole == 'moderator') ||
+            (
+              get(/databases/$(database)/documents/supportTickets/$(ticketId)).data.userId == request.auth.uid
+              && incoming().senderRole == 'user'
+            )
+          );
+        allow update, delete: if false;
+      }
+    }
+
+    // ---------- CMS & Global Site Settings (Themes + Branding) ----------
+    match /cmsContent/{sectionId} {
+      allow get: if isValidId(sectionId);
+      allow list: if true;
+      allow create, update: if isValidId(sectionId) && isAdmin() && isValidCmsSection(incoming());
+      allow delete: if isValidId(sectionId) && isAdmin();
+    }
+
+    match /siteSettings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if true;
+      allow create, update: if isValidId(settingId) && isAdmin() && isValidSiteSetting(incoming());
+      allow delete: if isValidId(settingId) && isAdmin();
+    }
+
+    // ---------- Premium Requests ----------
+    match /premiumRequests/{requestId} {
+      allow get: if isValidId(requestId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(requestId)
+        && isVerified()
+        && isValidPremiumRequest(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'pending_verification';
+      allow update: if isValidId(requestId) && isAdmin() && isValidPremiumRequest(incoming());
+      allow delete: if isValidId(requestId) && isAdmin();
+    }
+
+    // ---------- Activity Logs & Bans ----------
+    match /activityLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && isAdmin() && isValidActivityLog(incoming());
+      allow update, delete: if false;
+    }
+
+    match /bans/{banId} {
+      allow get: if isValidId(banId) && (isAdmin() || (isSignedIn() && existing().targetId == request.auth.uid));
+      allow list: if isAdmin();
+      allow create, update: if isValidId(banId) && isAdmin() && isValidBanRecord(incoming());
+      allow delete: if isValidId(banId) && isAdmin();
+    }
+
+    // ---------- Moderator Registry (Emails & Custom Symbols) ----------
+    match /moderators/{modId} {
+      allow get: if isValidId(modId);
+      allow list: if true;
+      allow create, update: if isValidId(modId) && isAdmin() && isValidModeratorEntry(incoming());
+      allow delete: if isValidId(modId) && isAdmin();
+    }
+
+    // ---------- Advertisements ----------
+    match /ads/{adId} {
+      allow get: if isValidId(adId);
+      allow list: if true;
+      allow create, update: if isValidId(adId) && isAdmin() && isValidAdBanner(incoming());
+      allow delete: if isValidId(adId) && isAdmin();
+    }
+
+    // ---------- Collaborations ----------
+    match /collabRequests/{reqId} {
+      allow get: if isValidId(reqId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(reqId) && isValidCollabRequest(incoming()) && incoming().status == 'pending';
+      allow update: if isValidId(reqId) && isAdmin() && isValidCollabRequest(incoming());
+      allow delete: if isValidId(reqId) && isAdmin();
+    }
+
+    // ---------- Daily Tasks, Proof Claims, Daily Claim Box & Referrals ----------
+    match /dailyTasks/{taskId} {
+      allow get: if isValidId(taskId);
+      allow list: if true;
+      allow create, update: if isValidId(taskId) && isAdmin() && isValidDailyTask(incoming());
+      allow delete: if isValidId(taskId) && isAdmin();
+    }
+
+    match /taskClaims/{claimId} {
+      allow get: if isValidId(claimId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(claimId) && isVerified() && isValidTaskClaim(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'pending';
+      allow update: if isValidId(claimId) && isAdmin() && isValidTaskClaim(incoming());
+      allow delete: if isValidId(claimId) && isAdmin();
+    }
+
+    match /dailyClaims/{claimId} {
+      allow get: if isValidId(claimId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(claimId) && isVerified() && isValidDailyClaim(incoming());
+      allow update, delete: if false;
+    }
+
+    match /referrals/{refId} {
+      allow get: if isValidId(refId) && (
+        isAdmin() ||
+        (isSignedIn() && (existing().referredUid == request.auth.uid || existing().referrerUid == request.auth.uid))
+      );
+      allow list: if isAdmin() || (
+        isSignedIn() && (resource.data.referredUid == request.auth.uid || resource.data.referrerUid == request.auth.uid)
+      );
+      allow create: if isValidId(refId) && isVerified() && isValidReferral(incoming())
+        && refId == request.auth.uid
+        && incoming().referrerUid != request.auth.uid;
+      allow update, delete: if isAdmin();
+    }
+  }
+}

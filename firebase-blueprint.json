@@ -1,0 +1,497 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Public-safe competitive profile for registered players.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "username": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "photoURL": { "type": "string", "maxLength": 120000 },
+        "gameName": { "type": "string", "maxLength": 60 },
+        "inGameId": { "type": "string", "maxLength": 40 },
+        "primaryTeamId": { "type": "string", "maxLength": 128 },
+        "primaryTeamName": { "type": "string", "maxLength": 80 },
+        "matchesPlayed": { "type": "number" },
+        "wins": { "type": "number" },
+        "kills": { "type": "number" },
+        "isBanned": { "type": "boolean" },
+        "isPremium": { "type": "boolean" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["uid", "displayName", "username", "isBanned", "isPremium", "createdAt", "updatedAt"]
+    },
+    "UserPrivate": {
+      "title": "User Private Info",
+      "description": "Isolated PII and membership details readable only by owner or admin.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 160 },
+        "whatsapp": { "type": "string", "maxLength": 24 },
+        "instagram": { "type": "string", "maxLength": 120 },
+        "membershipStatus": { "type": "string", "enum": ["none", "pending_verification", "active", "expired"] },
+        "membershipExpiry": { "type": "string", "maxLength": 40 },
+        "paymentVerified": { "type": "boolean" },
+        "freeScrimSlotAvailable": { "type": "boolean" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["uid", "email", "membershipStatus", "paymentVerified", "freeScrimSlotAvailable", "updatedAt"]
+    },
+    "EsportsEvent": {
+      "title": "Tournament or Scrim Event",
+      "description": "Competitive tournament or daily scrim managed by the Founder Admin.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "eventType": { "type": "string", "enum": ["tournament", "scrim"] },
+        "game": { "type": "string", "maxLength": 60 },
+        "format": { "type": "string", "maxLength": 60 },
+        "bannerUrl": { "type": "string", "maxLength": 500 },
+        "prizePool": { "type": "string", "maxLength": 60 },
+        "eventDate": { "type": "string", "maxLength": 30 },
+        "eventTime": { "type": "string", "maxLength": 30 },
+        "registrationDeadline": { "type": "string", "maxLength": 40 },
+        "totalSlots": { "type": "number" },
+        "filledSlots": { "type": "number" },
+        "status": { "type": "string", "enum": ["draft", "open", "closed", "live", "completed", "inactive"] },
+        "rules": { "type": "string", "maxLength": 4000 },
+        "scheduleText": { "type": "string", "maxLength": 2000 },
+        "winnersSummary": { "type": "string", "maxLength": 1000 },
+        "resultsPublished": { "type": "boolean" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["title", "eventType", "game", "format", "eventDate", "totalSlots", "filledSlots", "status", "createdAt", "updatedAt"]
+    },
+    "EventLobby": {
+      "title": "Event Lobby Credentials",
+      "description": "Private lobby room ID and password restricted to approved participants and admins.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string", "maxLength": 128 },
+        "roomId": { "type": "string", "maxLength": 80 },
+        "password": { "type": "string", "maxLength": 80 },
+        "mapName": { "type": "string", "maxLength": 60 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "published": { "type": "boolean" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["eventId", "roomId", "published", "updatedAt"]
+    },
+    "Team": {
+      "title": "Team Squad",
+      "description": "Registered esports squad with 4 main players and optional substitute.",
+      "type": "object",
+      "properties": {
+        "teamName": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "tag": { "type": "string", "maxLength": 10 },
+        "logoUrl": { "type": "string", "maxLength": 150000 },
+        "captainUid": { "type": "string", "maxLength": 128 },
+        "captainName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "game": { "type": "string", "maxLength": 60 },
+        "description": { "type": "string", "maxLength": 500 },
+        "players": { "type": "array" },
+        "substitute": { "type": "object" },
+        "isBanned": { "type": "boolean" },
+        "banReason": { "type": "string", "maxLength": 250 },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["teamName", "captainUid", "captainName", "game", "players", "isBanned", "createdAt", "updatedAt"]
+    },
+    "TeamPrivate": {
+      "title": "Team Private Contact",
+      "description": "Isolated team admin email and WhatsApp number.",
+      "type": "object",
+      "properties": {
+        "teamId": { "type": "string", "maxLength": 128 },
+        "captainUid": { "type": "string", "maxLength": 128 },
+        "teamAdminEmail": { "type": "string", "maxLength": 160 },
+        "teamWhatsapp": { "type": "string", "maxLength": 24 },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["teamId", "captainUid", "teamAdminEmail", "teamWhatsapp", "updatedAt"]
+    },
+    "Registration": {
+      "title": "Event Registration",
+      "description": "Unique squad registration tied to a tournament or scrim.",
+      "type": "object",
+      "properties": {
+        "registrationCode": { "type": "string", "maxLength": 32 },
+        "eventId": { "type": "string", "maxLength": 128 },
+        "eventTitle": { "type": "string", "maxLength": 120 },
+        "eventType": { "type": "string", "enum": ["tournament", "scrim"] },
+        "teamId": { "type": "string", "maxLength": 128 },
+        "teamName": { "type": "string", "maxLength": 60 },
+        "teamLogoUrl": { "type": "string", "maxLength": 150000 },
+        "captainUid": { "type": "string", "maxLength": 128 },
+        "captainName": { "type": "string", "maxLength": 80 },
+        "players": { "type": "array" },
+        "substitute": { "type": "object" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected", "waitlisted"] },
+        "slotNumber": { "type": "number" },
+        "usedFreeScrim": { "type": "boolean" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["registrationCode", "eventId", "eventTitle", "eventType", "teamId", "teamName", "captainUid", "captainName", "players", "status", "createdAt", "updatedAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "Leaderboard Entry",
+      "description": "Official competitive points separated from NAMO Premium bonus points.",
+      "type": "object",
+      "properties": {
+        "teamId": { "type": "string", "maxLength": 128 },
+        "teamName": { "type": "string", "maxLength": 60 },
+        "teamLogoUrl": { "type": "string", "maxLength": 150000 },
+        "eventId": { "type": "string", "maxLength": 128 },
+        "period": { "type": "string", "enum": ["daily", "weekly", "monthly", "overall"] },
+        "matchesPlayed": { "type": "number" },
+        "wins": { "type": "number" },
+        "kills": { "type": "number" },
+        "killPoints": { "type": "number" },
+        "placementPoints": { "type": "number" },
+        "officialTotal": { "type": "number" },
+        "premiumBonus": { "type": "number" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["teamId", "teamName", "period", "matchesPlayed", "wins", "kills", "killPoints", "placementPoints", "officialTotal", "premiumBonus", "updatedAt"]
+    },
+    "ScoreAuditLog": {
+      "title": "Score Audit Log",
+      "description": "Immutable record of manual leaderboard corrections.",
+      "type": "object",
+      "properties": {
+        "entryId": { "type": "string", "maxLength": 128 },
+        "teamName": { "type": "string", "maxLength": 80 },
+        "period": { "type": "string", "maxLength": 30 },
+        "previousOfficial": { "type": "number" },
+        "newOfficial": { "type": "number" },
+        "previousBonus": { "type": "number" },
+        "newBonus": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 500 },
+        "adminEmail": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["entryId", "teamName", "period", "previousOfficial", "newOfficial", "previousBonus", "newBonus", "reason", "adminEmail", "createdAt"]
+    },
+    "StreamBroadcast": {
+      "title": "Live Stream Broadcast",
+      "description": "Live tournament streams, replays, and highlights.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "streamerName": { "type": "string", "maxLength": 80 },
+        "streamerUid": { "type": "string", "maxLength": 128 },
+        "eventId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["upcoming", "live", "ended"] },
+        "embedUrl": { "type": "string", "maxLength": 500 },
+        "thumbnailUrl": { "type": "string", "maxLength": 500 },
+        "viewerCount": { "type": "number" },
+        "isHighlight": { "type": "boolean" },
+        "recordingEnabled": { "type": "boolean" },
+        "allowReplay": { "type": "boolean" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["title", "streamerName", "streamerUid", "status", "viewerCount", "isHighlight", "recordingEnabled", "allowReplay", "createdAt", "updatedAt"]
+    },
+    "StreamSecret": {
+      "title": "OBS RTMP Stream Ingest Secret",
+      "description": "Private RTMP server and stream key visible only to admin or assigned streamer.",
+      "type": "object",
+      "properties": {
+        "streamId": { "type": "string", "maxLength": 128 },
+        "streamerUid": { "type": "string", "maxLength": 128 },
+        "rtmpUrl": { "type": "string", "maxLength": 300 },
+        "streamKey": { "type": "string", "maxLength": 200 },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["streamId", "streamerUid", "rtmpUrl", "streamKey", "updatedAt"]
+    },
+    "StreamChatMessage": {
+      "title": "Live Stream Chat Message",
+      "description": "Real-time message in a live broadcast chat.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string", "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 80 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "isAdmin": { "type": "boolean" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["senderUid", "senderName", "text", "isAdmin", "createdAt"]
+    },
+    "NotificationItem": {
+      "title": "Notification Announcement",
+      "description": "Real-time platform pop-ups and targeted notifications.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "category": { "type": "string", "enum": ["announcement", "registration", "lobby", "live", "results", "system"] },
+        "targetAudience": { "type": "string", "enum": ["all", "user", "team"] },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "scheduledFor": { "type": "string", "maxLength": 40 },
+        "createdBy": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["title", "message", "category", "targetAudience", "createdBy", "createdAt"]
+    },
+    "SupportTicket": {
+      "title": "Support Conversation",
+      "description": "Real-time support thread between a player and Founder Admin.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 80 },
+        "subject": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "category": { "type": "string", "enum": ["registration", "tournament", "scrims", "premium", "technical", "report"] },
+        "status": { "type": "string", "enum": ["open", "resolved", "closed"] },
+        "lastMessage": { "type": "string", "maxLength": 200 },
+        "unreadByAdmin": { "type": "boolean" },
+        "unreadByUser": { "type": "boolean" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["userId", "userName", "subject", "category", "status", "unreadByAdmin", "unreadByUser", "createdAt", "updatedAt"]
+    },
+    "SupportMessage": {
+      "title": "Support Message",
+      "description": "Individual reply or screenshot within a support ticket.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string", "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 80 },
+        "senderRole": { "type": "string", "enum": ["user", "admin"] },
+        "text": { "type": "string", "maxLength": 1500 },
+        "screenshotUrl": { "type": "string", "maxLength": 150000 },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["senderUid", "senderName", "senderRole", "text", "createdAt"]
+    },
+    "CmsSection": {
+      "title": "CMS Content Section",
+      "description": "Admin-editable website content block.",
+      "type": "object",
+      "properties": {
+        "sectionKey": { "type": "string", "maxLength": 64 },
+        "title": { "type": "string", "maxLength": 160 },
+        "subtitle": { "type": "string", "maxLength": 400 },
+        "body": { "type": "string", "maxLength": 5000 },
+        "bannerUrl": { "type": "string", "maxLength": 500 },
+        "email": { "type": "string", "maxLength": 160 },
+        "contactPhone": { "type": "string", "maxLength": 60 },
+        "instagramUrl": { "type": "string", "maxLength": 300 },
+        "youtubeUrl": { "type": "string", "maxLength": 300 },
+        "discordUrl": { "type": "string", "maxLength": 300 },
+        "twitterUrl": { "type": "string", "maxLength": 300 },
+        "active": { "type": "boolean" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["sectionKey", "active", "updatedAt"]
+    },
+    "PremiumRequest": {
+      "title": "Premium Membership Request",
+      "description": "Request for NAMO Premium ₹199 monthly subscription pending admin verification.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 80 },
+        "planName": { "type": "string", "maxLength": 60 },
+        "priceInr": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending_verification", "active", "expired", "rejected"] },
+        "note": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["userId", "userName", "planName", "priceInr", "status", "createdAt", "updatedAt"]
+    },
+    "ActivityLog": {
+      "title": "Admin Activity Log",
+      "description": "Audit log for all administrative changes across NAMO ORG.",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string", "maxLength": 100 },
+        "module": { "type": "string", "maxLength": 60 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "targetLabel": { "type": "string", "maxLength": 160 },
+        "details": { "type": "string", "maxLength": 800 },
+        "adminEmail": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["action", "module", "details", "adminEmail", "createdAt"]
+    },
+    "BanRecord": {
+      "title": "Ban Record",
+      "description": "Active or lifted moderation ban for a player or team.",
+      "type": "object",
+      "properties": {
+        "targetType": { "type": "string", "enum": ["user", "team"] },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "targetName": { "type": "string", "maxLength": 80 },
+        "reason": { "type": "string", "maxLength": 400 },
+        "active": { "type": "boolean" },
+        "bannedBy": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["targetType", "targetId", "targetName", "reason", "active", "bannedBy", "createdAt", "updatedAt"]
+    },
+    "PointTableDoc": {
+      "title": "Dynamic Point Table",
+      "description": "Editable tournament or scrim score sheet with custom columns and Match 00+ rows.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 120 },
+        "eventId": { "type": "string", "maxLength": 128 },
+        "eventTitle": { "type": "string", "maxLength": 120 },
+        "game": { "type": "string", "maxLength": 60 },
+        "standingScope": { "type": "string", "enum": ["daily", "weekly", "overall"] },
+        "scoringRuleName": { "type": "string", "maxLength": 80 },
+        "columns": { "type": "array" },
+        "rows": { "type": "array" },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["title", "game", "standingScope", "scoringRuleName", "columns", "rows", "published", "createdAt", "updatedAt"]
+    },
+    "CertificateDoc": {
+      "title": "Tournament Certificate",
+      "description": "Customizable award certificate publishable to player profiles.",
+      "type": "object",
+      "properties": {
+        "certificateCode": { "type": "string", "maxLength": 40 },
+        "certType": { "type": "string", "enum": ["Winner", "Runner-up", "Third Place", "MVP", "Participation", "Best Team", "Custom Recognition"] },
+        "eventId": { "type": "string", "maxLength": 128 },
+        "tournamentName": { "type": "string", "maxLength": 120 },
+        "teamName": { "type": "string", "maxLength": 80 },
+        "playerName": { "type": "string", "maxLength": 80 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "achievement": { "type": "string", "maxLength": 160 },
+        "issueDate": { "type": "string", "maxLength": 40 },
+        "signatureText": { "type": "string", "maxLength": 80 },
+        "bgImageUrl": { "type": "string", "maxLength": 150000 },
+        "eventLogoUrl": { "type": "string", "maxLength": 150000 },
+        "showNamoLogo": { "type": "boolean" },
+        "primaryColor": { "type": "string", "maxLength": 20 },
+        "accentColor": { "type": "string", "maxLength": 20 },
+        "fontFamily": { "type": "string", "maxLength": 40 },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["certificateCode", "certType", "tournamentName", "teamName", "playerName", "achievement", "issueDate", "published", "createdAt", "updatedAt"]
+    },
+    "GameDoc": {
+      "title": "Supported Game",
+      "description": "Configurable esports title powering global filters and scoring presets.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 60 },
+        "slug": { "type": "string", "maxLength": 60 },
+        "category": { "type": "string", "maxLength": 40 },
+        "logoUrl": { "type": "string", "maxLength": 150000 },
+        "bannerUrl": { "type": "string", "maxLength": 150000 },
+        "scoringPreset": { "type": "string", "maxLength": 80 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["name", "category", "active", "createdAt", "updatedAt"]
+    },
+    "TemplateDoc": {
+      "title": "Reusable Template",
+      "description": "Event and content templates across all 10 categories with placeholders.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "maxLength": 60 },
+        "game": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["draft", "published", "archived"] },
+        "content": { "type": "string", "maxLength": 6000 },
+        "metadata": { "type": "object" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["name", "category", "status", "content", "createdAt", "updatedAt"]
+    },
+    "ModeratorPermissions": {
+      "title": "Moderator Permissions",
+      "description": "Founder-managed granular access toggles for the authorized moderator.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "canViewRegistrations": { "type": "boolean" },
+        "canApproveRegistrations": { "type": "boolean" },
+        "canManageSlots": { "type": "boolean" },
+        "canViewSupport": { "type": "boolean" },
+        "canReplySupport": { "type": "boolean" },
+        "canSendNotifications": { "type": "boolean" },
+        "canReportSuspicious": { "type": "boolean" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["email", "canViewRegistrations", "canApproveRegistrations", "canManageSlots", "canViewSupport", "canReplySupport", "canSendNotifications", "canReportSuspicious", "updatedAt"]
+    },
+    "SiteSetting": {
+      "title": "Global Site Setting",
+      "description": "Dynamic seasonal theme and branding settings stored separately from user profiles.",
+      "type": "object",
+      "properties": {
+        "key": { "type": "string", "maxLength": 40 },
+        "config": { "type": "object" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["key", "config", "updatedAt"]
+    },
+    "SuspiciousReport": {
+      "title": "Suspicious Activity Report",
+      "description": "Player or team misconduct reports escalated by moderator to Founder Admin.",
+      "type": "object",
+      "properties": {
+        "reporterEmail": { "type": "string", "maxLength": 160 },
+        "targetType": { "type": "string", "enum": ["player", "team"] },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "targetName": { "type": "string", "maxLength": 80 },
+        "reason": { "type": "string", "maxLength": 600 },
+        "status": { "type": "string", "enum": ["open", "reviewed", "actioned", "dismissed"] },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["reporterEmail", "targetType", "targetName", "reason", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Public player profiles." },
+    "/usersPrivate/{userId}": { "schema": { "$ref": "#/entities/UserPrivate" }, "description": "Isolated user PII and membership status." },
+    "/events/{eventId}": { "schema": { "$ref": "#/entities/EsportsEvent" }, "description": "Tournaments and daily scrims." },
+    "/eventLobby/{eventId}": { "schema": { "$ref": "#/entities/EventLobby" }, "description": "Restricted lobby credentials." },
+    "/teams/{teamId}": { "schema": { "$ref": "#/entities/Team" }, "description": "Registered squads." },
+    "/teamPrivate/{teamId}": { "schema": { "$ref": "#/entities/TeamPrivate" }, "description": "Private team contact info." },
+    "/registrations/{registrationId}": { "schema": { "$ref": "#/entities/Registration" }, "description": "Event squad registrations." },
+    "/leaderboard/{entryId}": { "schema": { "$ref": "#/entities/LeaderboardEntry" }, "description": "Dynamic leaderboard entries." },
+    "/scoreAuditLogs/{logId}": { "schema": { "$ref": "#/entities/ScoreAuditLog" }, "description": "Immutable score correction audit logs." },
+    "/pointTables/{tableId}": { "schema": { "$ref": "#/entities/PointTableDoc" }, "description": "Dynamic tournament point tables." },
+    "/certificates/{certId}": { "schema": { "$ref": "#/entities/CertificateDoc" }, "description": "Customizable award certificates." },
+    "/games/{gameId}": { "schema": { "$ref": "#/entities/GameDoc" }, "description": "Supported esports games." },
+    "/templates/{templateId}": { "schema": { "$ref": "#/entities/TemplateDoc" }, "description": "Reusable event and content templates." },
+    "/moderatorPermissions/{modKey}": { "schema": { "$ref": "#/entities/ModeratorPermissions" }, "description": "Granular moderator permission toggles." },
+    "/moderatorLogs/{logId}": { "schema": { "$ref": "#/entities/ActivityLog" }, "description": "Moderator activity audit logs." },
+    "/siteSettings/{settingId}": { "schema": { "$ref": "#/entities/SiteSetting" }, "description": "Seasonal themes and branding config." },
+    "/suspiciousReports/{reportId}": { "schema": { "$ref": "#/entities/SuspiciousReport" }, "description": "Escalated suspicious activity reports." },
+    "/streams/{streamId}": { "schema": { "$ref": "#/entities/StreamBroadcast" }, "description": "Live broadcasts and replays." },
+    "/streamSecrets/{streamId}": { "schema": { "$ref": "#/entities/StreamSecret" }, "description": "Private OBS RTMP stream keys." },
+    "/streams/{streamId}/messages/{messageId}": { "schema": { "$ref": "#/entities/StreamChatMessage" }, "description": "Live broadcast chat messages." },
+    "/notifications/{notificationId}": { "schema": { "$ref": "#/entities/NotificationItem" }, "description": "Real-time announcements and notifications." },
+    "/supportTickets/{ticketId}": { "schema": { "$ref": "#/entities/SupportTicket" }, "description": "In-app support threads." },
+    "/supportTickets/{ticketId}/messages/{messageId}": { "schema": { "$ref": "#/entities/SupportMessage" }, "description": "Messages inside support tickets." },
+    "/cmsContent/{sectionId}": { "schema": { "$ref": "#/entities/CmsSection" }, "description": "Editable website CMS sections." },
+    "/premiumRequests/{requestId}": { "schema": { "$ref": "#/entities/PremiumRequest" }, "description": "Premium membership verification queue." },
+    "/activityLogs/{logId}": { "schema": { "$ref": "#/entities/ActivityLog" }, "description": "Admin activity logs." },
+    "/bans/{banId}": { "schema": { "$ref": "#/entities/BanRecord" }, "description": "Player and team ban records." }
+  }
+}
