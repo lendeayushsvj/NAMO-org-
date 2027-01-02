@@ -9,11 +9,16 @@ import {
 import {
   ArrowLeft,
   Bell,
+  ChevronLeft,
   ChevronRight,
   Gamepad2,
+  Gift,
   HelpCircle,
   Home,
   Menu,
+  Search,
+  Settings,
+  Share2,
   Shield,
   ShieldCheck,
   X,
@@ -38,12 +43,38 @@ import { EventsPage } from './components/EventsPage';
 import { TeamsPage } from './components/TeamsPage';
 import { LeaderboardPage } from './components/LeaderboardPage';
 import { LivePage } from './components/LivePage';
+import { LineupShowcasePage } from './components/LineupShowcasePage';
+import { PosterEditor } from './components/PosterEditor';
 import { PremiumPage } from './components/PremiumPage';
 import { RewardsPage } from './components/RewardsPage';
 import { SupportPage } from './components/SupportPage';
+import { TournamentDetailPage } from './components/TournamentDetailPage';
+import { WorldChatPage } from './components/WorldChatPage';
 import { ProfilePage } from './components/ProfilePage';
 import { ModeratorPanel } from './components/ModeratorPanel';
-import { AdminPanel } from './components/AdminPanel';
+import { AdminPanel, type AdminTab } from './components/AdminPanel';
+import { AdminQuickPopup } from './components/AdminQuickPopup';
+import { MaintenanceGate } from './components/MaintenanceGate';
+import { GlobalSearchModal } from './components/GlobalSearchModal';
+import { FloatingMiniWidget } from './components/FloatingMiniWidget';
+import { UpdatesAndBookings } from './components/UpdatesAndBookings';
+import { CoachingPage } from './components/CoachingPage';
+import { CommunityHubPage } from './components/CommunityHubPage';
+import { WebsiteShareModal } from './components/WebsiteShareModal';
+import { ManagementWorkspacePage } from './components/ManagementWorkspacePage';
+import { SnowfallOverlay } from './components/SnowfallOverlay';
+import { AiChatAndSettingsHub } from './components/AiChatAndSettingsHub';
+import { AiMiniModWidget } from './components/AiMiniModWidget';
+import { PixelAnimeMascot } from './components/PixelAnimeMascot';
+import { Esports3DBackdrop } from './components/Esports3DBackdrop';
+import { MiniGamesPage } from './components/MiniGamesPage';
+import { UpdateAnnouncementPopup, shouldAutoOpenWhatsNew } from './components/UpdateAnnouncementPopup';
+import {
+  loadNormalSettings,
+  saveNormalSettings,
+  type NormalSettingsPrefs,
+} from './lib/aiAccess';
+import { LANGUAGE_OPTIONS, type LanguageCode } from './lib/i18n';
 import type {
   AdBanner,
   AppRoute,
@@ -51,6 +82,7 @@ import type {
   GameDoc,
   LeaderboardEntry,
   Registration,
+  SeasonWinnerRecord,
   StreamBroadcast,
   Team,
 } from './types';
@@ -60,26 +92,42 @@ const NAV_LINKS: { id: AppRoute; label: string }[] = [
   { id: 'tournaments', label: 'Tournaments' },
   { id: 'scrims', label: 'Scrims' },
   { id: 'leaderboard', label: 'Leaderboard' },
+  { id: 'lineup', label: 'Lineups' },
+  { id: 'worldChat', label: 'World Chat' },
+  { id: 'poster', label: 'Poster' },
   { id: 'teams', label: 'Teams' },
   { id: 'live', label: 'Live' },
   { id: 'rewards', label: 'Rewards' },
+  { id: 'miniGames', label: 'Mini Games' },
   { id: 'premium', label: 'Premium' },
-  { id: 'collab', label: 'Collab' },
+  { id: 'updates', label: 'Updates' },
+  { id: 'coaching', label: 'Coaching' },
+  { id: 'communityHub', label: 'Polls & Hub' },
+  { id: 'aiChat', label: 'AI Chat' },
   { id: 'support', label: 'Support' },
-  { id: 'profile', label: 'My Profile' },
 ];
 
 const ROUTE_LABELS: Record<AppRoute, string> = {
   home: 'Home',
   tournaments: 'Tournaments',
-  scrims: 'Daily Scrims',
+  scrims: 'Scrims Arena',
+  tournamentDetail: 'Tournament Details',
   leaderboard: 'Leaderboard',
   teams: 'Teams & Squads',
+  lineup: 'Team Lineups',
+  worldChat: 'World Chat',
+  poster: 'Poster Editor',
   live: 'Live Broadcasts',
   rewards: 'Daily Tasks & Rewards',
+  miniGames: 'Mini Games',
   premium: 'NAMO Premium',
   collab: 'Collaborations',
   support: 'Support Desk',
+  updates: 'Updates & Announcements',
+  coaching: 'Coaching Channels',
+  communityHub: 'Community Hub & Polls',
+  workspace: 'Private HQ Workspace',
+  aiChat: 'AI Chat & Settings',
   profile: 'My Profile',
   moderator: 'Moderator Panel',
   admin: 'Founder Admin Panel',
@@ -100,6 +148,7 @@ const AppShell: React.FC = () => {
     theme,
     automationConfig,
     adsConfig,
+    aiAccessConfig,
     getModEntryForUser,
     notifications,
     unreadNotifCount,
@@ -108,6 +157,9 @@ const AppShell: React.FC = () => {
     showLocalToast,
     dismissToast,
     openAuthModal,
+    language,
+    setLanguage,
+    t,
   } = useAuth();
 
   const [route, setRoute] = useState<AppRoute>('home');
@@ -115,6 +167,7 @@ const AppShell: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [howItWorksOpen, setHowItWorksOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
   const [activeGame, setActiveGame] = useState<string>('All');
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
@@ -126,18 +179,120 @@ const AppShell: React.FC = () => {
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [streams, setStreams] = useState<StreamBroadcast[]>([]);
   const [ads, setAds] = useState<AdBanner[]>([]);
+  const [seasonWinners, setSeasonWinners] = useState<SeasonWinnerRecord[]>([]);
   const [myRegistrations, setMyRegistrations] = useState<Registration[]>([]);
   const [preselectedEvent, setPreselectedEvent] = useState<EsportsEvent | null>(null);
+  const [detailEventId, setDetailEventId] = useState<string>('');
+  const [posterEvent, setPosterEvent] = useState<EsportsEvent | null>(null);
+  const [viewedProfileUid, setViewedProfileUid] = useState<string>('');
+  const [snowEnabled, setSnowEnabled] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('namo_winter_snow_enabled');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const [normalSettings, setNormalSettings] = useState<NormalSettingsPrefs>(() => loadNormalSettings());
+  const [aiInitialMode, setAiInitialMode] = useState<'chat' | 'live_mod' | 'settings'>('chat');
+  const [hasHighTierPremium, setHasHighTierPremium] = useState(false);
+  const [adminPopupOpen, setAdminPopupOpen] = useState(false);
+  const [adminInitialTab, setAdminInitialTab] = useState<AdminTab>('overview');
+  const [whatsNewOpen, setWhatsNewOpen] = useState<boolean>(() => shouldAutoOpenWhatsNew());
+  const [shareModalOpen, setShareModalOpen] = useState(false);
+  const topNavRef = React.useRef<HTMLElement>(null);
+
+  const slideTopNav = (delta: number) => {
+    topNavRef.current?.scrollBy({ left: delta, behavior: 'smooth' });
+  };
+
+  const handleUpdateNormalSettings = useCallback((patch: Partial<NormalSettingsPrefs>) => {
+    setNormalSettings((prev) => {
+      const next = { ...prev, ...patch };
+      saveNormalSettings(next);
+      return next;
+    });
+  }, []);
+
+  const handleToggleSnow = useCallback(() => {
+    setSnowEnabled((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('namo_winter_snow_enabled', String(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
 
   const triggerRefresh = useCallback(() => setRefreshTick((n) => n + 1), []);
 
-  // Sync browser / Android hardware Back button via history.pushState & popstate
+  // Global Ctrl+K / Cmd+K search shortcut
   useEffect(() => {
-    const initialState = window.history.state;
-    if (!initialState?.route) {
-      window.history.replaceState({ route: 'home' }, '', '#home');
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // Parse direct /tournament/<eventId> or /profile/<uid> share URLs on load & back/forward
+  useEffect(() => {
+    const parseUrlEvent = (): string => {
+      const pathMatch = window.location.pathname.match(/^\/tournament\/([^/?#]+)/);
+      if (pathMatch) return decodeURIComponent(pathMatch[1]);
+      const hashMatch = window.location.hash.match(/^#tournament\/([^/?#]+)/);
+      if (hashMatch) return decodeURIComponent(hashMatch[1]);
+      return '';
+    };
+    const parseUrlProfile = (): string => {
+      const pathMatch = window.location.pathname.match(/^\/profile\/([^/?#]+)/);
+      if (pathMatch) return decodeURIComponent(pathMatch[1]);
+      const hashMatch = window.location.hash.match(/^#profile\/([^/?#]+)/);
+      if (hashMatch) return decodeURIComponent(hashMatch[1]);
+      return '';
+    };
+
+    const initialEventId = parseUrlEvent();
+    const initialProfileUid = parseUrlProfile();
+    if (initialEventId) {
+      setDetailEventId(initialEventId);
+      setRoute('tournamentDetail');
+      setRouteHistory(['home', 'tournamentDetail']);
+      window.history.replaceState({ route: 'tournamentDetail', eventId: initialEventId }, '', `/tournament/${encodeURIComponent(initialEventId)}`);
+    } else if (initialProfileUid) {
+      setViewedProfileUid(initialProfileUid);
+      setRoute('profile');
+      setRouteHistory(['home', 'profile']);
+      window.history.replaceState({ route: 'profile', profileUid: initialProfileUid }, '', `/profile/${encodeURIComponent(initialProfileUid)}`);
+    } else if (!window.history.state?.route) {
+      const hashRoute = window.location.hash.replace('#', '') as AppRoute;
+      if (VALID_ROUTES.has(hashRoute)) {
+        setRoute(hashRoute);
+        window.history.replaceState({ route: hashRoute }, '', `#${hashRoute}`);
+      } else {
+        window.history.replaceState({ route: 'home' }, '', '#home');
+      }
     }
+
     const onPopState = (e: PopStateEvent) => {
+      const sharedId = parseUrlEvent();
+      if (sharedId || e.state?.eventId) {
+        setDetailEventId(sharedId || e.state.eventId);
+        setRoute('tournamentDetail');
+        return;
+      }
+      const sharedUid = parseUrlProfile();
+      if (sharedUid || e.state?.profileUid) {
+        setViewedProfileUid(sharedUid || e.state.profileUid);
+        setRoute('profile');
+        return;
+      }
+      setViewedProfileUid('');
       const next = e.state?.route as AppRoute | undefined;
       if (next && VALID_ROUTES.has(next)) {
         setRoute(next);
@@ -208,6 +363,16 @@ const AppShell: React.FC = () => {
       (err) => console.warn('Ads snapshot:', err.message)
     );
 
+    const unsubSeasonWinners = onSnapshot(
+      query(collection(db, 'seasonWinners'), limit(30)),
+      (snap) => {
+        setSeasonWinners(
+          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<SeasonWinnerRecord, 'id'>) }))
+        );
+      },
+      (err) => console.warn('Season winners snapshot:', err.message)
+    );
+
     return () => {
       unsubEvents();
       unsubGames();
@@ -215,6 +380,7 @@ const AppShell: React.FC = () => {
       unsubLb();
       unsubStreams();
       unsubAds();
+      unsubSeasonWinners();
     };
   }, [refreshTick]);
 
@@ -237,6 +403,27 @@ const AppShell: React.FC = () => {
     );
     return unsub;
   }, [user, refreshTick]);
+
+  // Detect active ₹1000+ Premium membership for Phase 3 OG Live AI Mod eligibility
+  useEffect(() => {
+    if (!user) {
+      setHasHighTierPremium(false);
+      return;
+    }
+    const threshold = Math.max(1, Number(aiAccessConfig.ogMinPremiumPriceInr || 1000));
+    const unsub = onSnapshot(
+      query(collection(db, 'premiumRequests'), where('userId', '==', user.uid), limit(15)),
+      (snap) => {
+        const eligible = snap.docs.some((d) => {
+          const data = d.data() as { status?: string; priceInr?: number };
+          return data.status === 'active' && Number(data.priceInr || 0) >= threshold;
+        });
+        setHasHighTierPremium(eligible);
+      },
+      () => setHasHighTierPremium(false)
+    );
+    return unsub;
+  }, [user, aiAccessConfig.ogMinPremiumPriceInr]);
 
   // Auto-Notification Bot: deduplicated live scrim/tournament reminders
   useEffect(() => {
@@ -355,6 +542,38 @@ const AppShell: React.FC = () => {
     navigate('teams');
   };
 
+  const handleOpenTournamentDetail = (ev: EsportsEvent) => {
+    setDetailEventId(ev.id);
+    setRoute('tournamentDetail');
+    setRouteHistory((prev) => [...prev.slice(-15), 'tournamentDetail']);
+    window.history.pushState({ route: 'tournamentDetail', eventId: ev.id }, '', `/tournament/${encodeURIComponent(ev.id)}`);
+    setMobileMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOpenTournamentById = (eventId: string) => {
+    setDetailEventId(eventId);
+    setRoute('tournamentDetail');
+    setRouteHistory((prev) => [...prev.slice(-15), 'tournamentDetail']);
+    window.history.pushState({ route: 'tournamentDetail', eventId }, '', `/tournament/${encodeURIComponent(eventId)}`);
+    setMobileMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOpenPosterEditor = (ev: EsportsEvent) => {
+    setPosterEvent(ev);
+    navigate('poster');
+  };
+
+  const handleOpenProfileByUid = (uid: string) => {
+    setViewedProfileUid(uid);
+    setRoute('profile');
+    setRouteHistory((prev) => [...prev.slice(-15), 'profile']);
+    window.history.pushState({ route: 'profile', profileUid: uid }, '', `/profile/${encodeURIComponent(uid)}`);
+    setMobileMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const requestPushPermission = async () => {
     if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
       try {
@@ -384,124 +603,75 @@ const AppShell: React.FC = () => {
   const footer = cms.footer;
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#09090d] text-white" style={{ backgroundColor: 'var(--namo-bg, #09090d)' }}>
-      {/* Top Navigation */}
-      <header className="sticky top-0 z-40 border-b border-white/10 bg-[#09090d]/90 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+    <div
+      className={`relative min-h-screen flex flex-col bg-[#070914] text-white ${normalSettings.compactMode ? 'text-[14px]' : ''}`}
+      style={{ backgroundColor: 'var(--namo-bg, #070914)' }}
+    >
+      <Esports3DBackdrop
+        active={!normalSettings.reducedMotion}
+        primaryColor={theme.primaryColor || '#38bdf8'}
+        secondaryColor={theme.secondaryColor || '#a855f7'}
+      />
+      <SnowfallOverlay
+        active={
+          (theme.presetId === 'winter_wonderland' || theme.presetId === 'default') &&
+          theme.animationsEnabled &&
+          snowEnabled &&
+          !normalSettings.reducedMotion
+        }
+      />
+
+      {/* Clean 2-Row Esports Header: Row 1 = ONLY {NAMO} ORG, Row 2 = Slidable Profile / Settings / Features */}
+      <header className="sticky top-0 z-40 border-b border-sky-400/20 bg-[#080a16]/88 backdrop-blur-lg">
+        {/* ROW 1: Clean Top Brand Bar — ONLY {NAMO} ORG */}
+        <div className="mx-auto flex h-12 max-w-7xl items-center justify-center relative px-4 border-b border-white/5">
           <button
             type="button"
             onClick={() => navigate('home')}
-            className="flex items-center gap-2.5 text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2.5 cursor-pointer group"
           >
             <img
               src={logoSrc}
               alt={branding.siteName}
-              className="h-8 w-8 rounded-lg object-cover border border-white/15"
+              className="h-7 w-7 rounded-lg object-cover border border-sky-400/40 shadow-[0_0_12px_rgba(56,189,248,0.35)]"
               referrerPolicy="no-referrer"
             />
-            <span>{branding.siteName || 'NAMO ORG'}</span>
+            <span className="namo-brand-3d font-display text-lg sm:text-xl font-black tracking-[0.22em] bg-gradient-to-r from-sky-200 via-white to-purple-300 bg-clip-text text-transparent">
+              {'{NAMO} ORG'}
+            </span>
           </button>
 
-          {/* Desktop Navigation */}
-          <nav className="hidden xl:flex items-center gap-4 text-sm font-medium text-zinc-400">
-            {NAV_LINKS.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => navigate(item.id)}
-                className={`whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                  route === item.id ? 'text-white' : 'hover:text-zinc-200'
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-            {(isAuthorizedModerator || isAdmin) && (
-              <button
-                type="button"
-                onClick={() => navigate('moderator')}
-                className={`inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                  route === 'moderator' ? 'text-emerald-300' : 'text-emerald-400 hover:text-emerald-200'
-                }`}
-              >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                Moderator
-              </button>
-            )}
-            {isAdmin && (
-              <button
-                type="button"
-                onClick={() => navigate('admin')}
-                className={`inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                  route === 'admin' ? 'text-purple-300' : 'text-purple-400 hover:text-purple-200'
-                }`}
-              >
-                <Shield className="w-3.5 h-3.5" />
-                {isCoAdmin ? 'Co-Admin' : 'Admin'}
-              </button>
-            )}
-          </nav>
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            className="xl:hidden absolute right-3 rounded-lg border border-white/10 bg-white/5 p-1.5 text-zinc-200 hover:bg-white/10 cursor-pointer"
+            aria-label="Toggle navigation menu"
+          >
+            {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+          </button>
+        </div>
 
-          {/* Actions */}
-          <div className="flex items-center gap-2.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => setHowItWorksOpen(true)}
-              title="How NAMO ORG Works"
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-2 text-xs font-medium text-zinc-200 hover:bg-white/10 transition-colors cursor-pointer"
-            >
-              <HelpCircle className="w-3.5 h-3.5 text-purple-300" />
-              <span className="hidden lg:inline">How It Works</span>
-            </button>
+        {/* ROW 2: Slidable Profile, Settings, Admin Popup, Language, Notifications & Features Bar */}
+        <div className="mx-auto flex h-11 max-w-7xl items-center gap-1.5 px-3 sm:px-6 lg:px-8">
+          <button
+            type="button"
+            onClick={() => slideTopNav(-220)}
+            aria-label="Scroll bar left"
+            className="hidden xl:inline-flex shrink-0 rounded-md border border-white/10 bg-white/5 p-1 text-zinc-300 hover:border-sky-400/50 hover:text-white cursor-pointer"
+          >
+            <ChevronLeft className="w-3.5 h-3.5" />
+          </button>
 
-            <div className="hidden sm:block">
-              <PWAInstallButton compact />
-            </div>
-
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => {
-                  const next = !notifOpen;
-                  setNotifOpen(next);
-                  if (next) markNotificationsRead();
-                }}
-                className="relative rounded-lg border border-white/10 bg-white/5 p-2 text-zinc-200 hover:bg-white/10 transition-colors cursor-pointer"
-                aria-label="Open notifications"
-              >
-                <Bell className="w-4 h-4" />
-                {unreadNotifCount > 0 && (
-                  <span className="absolute -right-1 -top-1 rounded-full bg-purple-600 px-1.5 py-0.2 text-[10px] font-bold text-white leading-tight">
-                    {unreadNotifCount > 9 ? '9+' : unreadNotifCount}
-                  </span>
-                )}
-              </button>
-
-              {notifOpen && (
-                <div className="absolute right-0 mt-2 w-80 max-w-[90vw] rounded-xl border border-white/10 bg-[#111019] p-4 shadow-2xl z-50">
-                  <div className="flex items-center justify-between border-b border-white/10 pb-2.5 mb-2.5">
-                    <span className="text-sm font-semibold text-white">Notifications</span>
-                    <button type="button" onClick={requestPushPermission} className="text-[11px] text-purple-300 hover:text-purple-200 cursor-pointer">
-                      Enable Push
-                    </button>
-                  </div>
-                  <div className="max-h-72 overflow-y-auto space-y-2.5">
-                    {notifications.length === 0 ? (
-                      <p className="text-xs text-zinc-400 py-4 text-center">No announcements yet.</p>
-                    ) : (
-                      notifications.map((n) => (
-                        <div key={n.id} className="border-b border-white/5 pb-2.5 last:border-b-0">
-                          <div className="text-xs font-semibold text-white">{n.title}</div>
-                          <div className="text-[11px] text-zinc-300 mt-0.5 leading-relaxed">{n.message}</div>
-                          <div className="text-[10px] text-zinc-500 mt-1">{formatDateTime(n.createdAt)}</div>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-
+          <nav
+            ref={topNavRef}
+            onWheel={(e) => {
+              if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && topNavRef.current) {
+                topNavRef.current.scrollLeft += e.deltaY;
+              }
+            }}
+            className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
+            {/* Primary Actions First (Always easy to reach on Android!) */}
             {user ? (
               (() => {
                 const modInfo = getModEntryForUser(user.email, profile?.displayName);
@@ -509,35 +679,237 @@ const AppShell: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => navigate('profile')}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-purple-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-purple-500 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-purple-600 to-sky-600 px-2.5 py-1 text-[11px] font-bold text-white hover:opacity-95 whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     {isFounderAdmin && <FounderBadge compact />}
                     {modInfo && <ModeratorBadge compact symbol={modInfo.symbol} label={modInfo.symbolLabel} />}
                     {profile?.isPremium && <PremiumBadge compact />}
-                    <span>My Profile</span>
+                    <span>{t('nav.profile', 'Profile')}</span>
                   </button>
                 );
               })()
             ) : (
-              <button type="button" onClick={openAuthModal} className="rounded-lg bg-purple-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-purple-500 transition-colors whitespace-nowrap shrink-0 cursor-pointer">
-                Sign In
+              <button
+                type="button"
+                onClick={openAuthModal}
+                className="rounded-lg bg-gradient-to-r from-purple-600 to-sky-600 px-3 py-1 text-[11px] font-bold text-white hover:opacity-95 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {t('nav.signIn', 'Sign In')}
               </button>
             )}
 
             <button
               type="button"
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="xl:hidden rounded-lg border border-white/10 bg-white/5 p-2 text-zinc-200 hover:bg-white/10 cursor-pointer"
-              aria-label="Toggle navigation menu"
+              onClick={() => setWhatsNewOpen(true)}
+              title="What's New & Claim 500 Pts"
+              className="inline-flex items-center gap-1 rounded-lg border border-amber-400/55 bg-amber-500/20 px-2.5 py-1 text-[11px] font-black text-amber-200 hover:bg-amber-500/30 whitespace-nowrap shrink-0 cursor-pointer"
             >
-              {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+              <Gift className="w-3.5 h-3.5 text-amber-300" />
+              <span>+500 New</span>
             </button>
-          </div>
+
+            {(isAdmin || isAuthorizedModerator) && (
+              <button
+                type="button"
+                onClick={() => setAdminPopupOpen(true)}
+                title="Open Admin & Sub-Admin Quick Popup"
+                className="inline-flex items-center gap-1 rounded-lg border border-purple-400/50 bg-purple-600/25 px-2.5 py-1 text-[11px] font-bold text-purple-100 hover:bg-purple-600/40 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Shield className="w-3.5 h-3.5 text-purple-300" />
+                <span>{isAdmin ? 'Admin' : 'Mod'}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setAiInitialMode('settings');
+                navigate('aiChat');
+              }}
+              title="Settings"
+              aria-label="Settings"
+              className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-[11px] font-medium text-zinc-200 hover:border-sky-400/40 hover:text-sky-200 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Settings className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Settings</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              title="Search (Ctrl+K)"
+              aria-label="Global Search"
+              className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-[11px] text-zinc-200 hover:bg-white/10 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Search className="w-3.5 h-3.5" />
+            </button>
+
+            <select
+              value={language}
+              onChange={(e) => setLanguage(e.target.value as LanguageCode)}
+              aria-label={t('lang.select')}
+              className="rounded-lg border border-white/10 bg-[#12101d] px-2 py-1 text-[11px] font-medium text-zinc-200 focus:outline-none cursor-pointer shrink-0 max-w-[105px]"
+            >
+              {LANGUAGE_OPTIONS.map((opt) => (
+                <option key={opt.code} value={opt.code} className="bg-[#12101d]">
+                  {opt.priority ? `★ ${opt.label}` : opt.label}
+                </option>
+              ))}
+            </select>
+
+            <button
+              type="button"
+              onClick={() => {
+                const next = !notifOpen;
+                setNotifOpen(next);
+                if (next) markNotificationsRead();
+              }}
+              className="relative rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-zinc-200 hover:bg-white/10 shrink-0 cursor-pointer"
+              aria-label="Open notifications"
+            >
+              <Bell className="w-3.5 h-3.5" />
+              {unreadNotifCount > 0 && (
+                <span className="absolute -right-1 -top-1 rounded-full bg-purple-600 px-1 text-[9px] font-bold text-white leading-tight">
+                  {unreadNotifCount > 9 ? '9+' : unreadNotifCount}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setHowItWorksOpen(true)}
+              title="How NAMO ORG Works"
+              className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-[11px] font-medium text-zinc-200 hover:bg-white/10 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <HelpCircle className="w-3.5 h-3.5 text-purple-300" />
+              <span className="hidden sm:inline">{t('nav.howItWorks', 'Guide')}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShareModalOpen(true)}
+              title="Share namo.org.in"
+              aria-label="Share website"
+              className="inline-flex items-center gap-1 rounded-lg border border-sky-400/40 bg-sky-500/15 px-2.5 py-1 text-[11px] font-bold text-sky-200 hover:bg-sky-500/25 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              <span>Share</span>
+            </button>
+
+            <div className="shrink-0">
+              <PWAInstallButton compact />
+            </div>
+
+            <span className="h-4 w-px bg-white/15 shrink-0 mx-0.5" aria-hidden="true" />
+
+            {/* Slidable Feature Links (All visible in one sleek line on both Mobile & Desktop!) */}
+            {NAV_LINKS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => navigate(item.id)}
+                className={`whitespace-nowrap shrink-0 rounded-md px-2 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                  route === item.id
+                    ? 'bg-sky-500/20 text-sky-200 font-bold'
+                    : 'text-zinc-300 hover:text-white hover:bg-white/5'
+                }`}
+              >
+                {t(`nav.${item.id}`, item.label)}
+              </button>
+            ))}
+            {(isAuthorizedModerator || isAdmin) && (
+              <button
+                type="button"
+                onClick={() => navigate('workspace')}
+                className={`whitespace-nowrap shrink-0 rounded-md px-2 py-1 text-xs font-semibold cursor-pointer ${
+                  route === 'workspace' ? 'bg-cyan-500/20 text-cyan-200' : 'text-cyan-400 hover:text-cyan-200'
+                }`}
+              >
+                {t('nav.workspace')}
+              </button>
+            )}
+            {(isAuthorizedModerator || isAdmin) && (
+              <button
+                type="button"
+                onClick={() => navigate('moderator')}
+                className={`inline-flex items-center gap-1 whitespace-nowrap shrink-0 rounded-md px-2 py-1 text-xs font-semibold cursor-pointer ${
+                  route === 'moderator' ? 'bg-emerald-500/20 text-emerald-200' : 'text-emerald-400 hover:text-emerald-200'
+                }`}
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                {t('nav.moderator')}
+              </button>
+            )}
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => navigate('admin')}
+                className={`inline-flex items-center gap-1 whitespace-nowrap shrink-0 rounded-md px-2 py-1 text-xs font-semibold cursor-pointer ${
+                  route === 'admin' ? 'bg-purple-500/20 text-purple-200' : 'text-purple-400 hover:text-purple-200'
+                }`}
+              >
+                <Shield className="w-3.5 h-3.5" />
+                {isCoAdmin ? t('nav.coAdmin', 'Co-Admin') : t('nav.admin', 'Admin')}
+              </button>
+            )}
+          </nav>
+
+          <button
+            type="button"
+            onClick={() => slideTopNav(220)}
+            aria-label="Scroll bar right"
+            className="hidden xl:inline-flex shrink-0 rounded-md border border-white/10 bg-white/5 p-1 text-zinc-300 hover:border-sky-400/50 hover:text-white cursor-pointer"
+          >
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
         </div>
+
+        {/* Fixed Notification Popover (never clipped by horizontal scroll bar!) */}
+        {notifOpen && (
+          <div className="fixed top-24 right-3 z-50 w-80 max-w-[calc(100vw-1.5rem)] rounded-xl border border-purple-400/35 bg-[#111019] p-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-white/10 pb-2.5 mb-2.5">
+              <span className="text-sm font-semibold text-white">Notifications</span>
+              <div className="flex items-center gap-2">
+                <button type="button" onClick={requestPushPermission} className="text-[11px] text-purple-300 hover:text-purple-200 cursor-pointer">
+                  Enable Push
+                </button>
+                <button type="button" onClick={() => setNotifOpen(false)} className="text-zinc-400 hover:text-white cursor-pointer" aria-label="Close notifications">
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+            <div className="max-h-72 overflow-y-auto space-y-2.5">
+              {notifications.length === 0 ? (
+                <p className="text-xs text-zinc-400 py-4 text-center">No announcements yet.</p>
+              ) : (
+                notifications.map((n) => (
+                  <button
+                    key={n.id}
+                    type="button"
+                    onClick={() => {
+                      if (n.targetEventId) {
+                        setDetailEventId(n.targetEventId);
+                        navigate('tournamentDetail');
+                      } else if (n.targetRoute && VALID_ROUTES.has(n.targetRoute)) {
+                        navigate(n.targetRoute);
+                      }
+                      setNotifOpen(false);
+                    }}
+                    className="block w-full text-left border-b border-white/5 pb-2.5 last:border-b-0 hover:bg-white/5 rounded px-1 -mx-1 cursor-pointer"
+                  >
+                    <div className="text-xs font-semibold text-white">{n.title}</div>
+                    <div className="text-[11px] text-zinc-300 mt-0.5 leading-relaxed">{n.message}</div>
+                    <div className="text-[10px] text-zinc-500 mt-1">{formatDateTime(n.createdAt)}</div>
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Mobile / Tablet Drawer */}
         {mobileMenuOpen && (
-          <div className="xl:hidden border-t border-white/10 bg-[#0d0c13] px-4 py-4 space-y-1">
+          <div className="xl:hidden border-t border-white/10 bg-[#0d0c13] px-4 py-4 space-y-1 max-h-[calc(100dvh-5.5rem)] overflow-y-auto overscroll-contain pb-24">
             {NAV_LINKS.map((item) => (
               <button
                 key={item.id}
@@ -547,7 +919,7 @@ const AppShell: React.FC = () => {
                   route === item.id ? 'bg-purple-600 text-white' : 'text-zinc-300 hover:bg-white/5'
                 }`}
               >
-                {item.label}
+                {t(`nav.${item.id}`, item.label)}
               </button>
             ))}
             {(isAuthorizedModerator || isAdmin) && (
@@ -591,7 +963,7 @@ const AppShell: React.FC = () => {
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 sm:px-6 lg:px-8 pt-6">
+      <main className="relative z-10 mx-auto w-full max-w-7xl flex-1 px-4 sm:px-6 lg:px-8 pt-6">
         {/* Back / Home / Desktop Breadcrumbs + Global Game Filter */}
         {(route !== 'home' || showGameFilter) && (
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
@@ -604,7 +976,7 @@ const AppShell: React.FC = () => {
                     className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#100f17] px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-purple-500/40 hover:text-white cursor-pointer"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" />
-                    Back
+                    {t('nav.back', 'Back')}
                   </button>
                   <button
                     type="button"
@@ -612,14 +984,14 @@ const AppShell: React.FC = () => {
                     className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#100f17] px-3 py-1.5 text-xs font-medium text-zinc-300 hover:text-white cursor-pointer"
                   >
                     <Home className="w-3.5 h-3.5" />
-                    Home
+                    {t('nav.home', 'Home')}
                   </button>
                   <nav aria-label="Breadcrumb" className="hidden md:flex items-center gap-1.5 ml-2 text-xs text-zinc-400">
                     <button type="button" onClick={() => navigate('home')} className="hover:text-white cursor-pointer">
                       {branding.siteName}
                     </button>
                     <ChevronRight className="w-3.5 h-3.5" />
-                    <span className="text-white font-medium">{ROUTE_LABELS[route]}</span>
+                    <span className="text-white font-medium">{t(`nav.${route}`, ROUTE_LABELS[route])}</span>
                   </nav>
                 </>
               )}
@@ -634,7 +1006,7 @@ const AppShell: React.FC = () => {
                   aria-label="Filter by game"
                   className="bg-transparent text-white focus:outline-none cursor-pointer"
                 >
-                  <option value="All" className="bg-[#100f17]">All Games</option>
+                  <option value="All" className="bg-[#100f17]">{t('nav.allGames', 'All Games')}</option>
                   {activeGameList.map((g) => (
                     <option key={g} value={g} className="bg-[#100f17]">{g}</option>
                   ))}
@@ -653,24 +1025,52 @@ const AppShell: React.FC = () => {
             teamsCount={filteredTeams.length}
             onNavigate={navigate}
             onSelectEventForRegister={handleSelectEventForRegister}
+            onViewDetails={handleOpenTournamentDetail}
+            onOpenEventId={handleOpenTournamentById}
             onOpenGuide={() => setHowItWorksOpen(true)}
+            snowEnabled={snowEnabled}
+            onToggleSnow={handleToggleSnow}
+            seasonWinners={seasonWinners}
+            onOpenAdminPopup={() => setAdminPopupOpen(true)}
+            onOpenWhatsNew={() => setWhatsNewOpen(true)}
           />
         )}
         {route === 'tournaments' && (
-          <EventsPage
-            mode="tournament"
-            events={filteredEvents}
-            myRegistrations={myRegistrations}
-            onRegisterEvent={handleSelectEventForRegister}
-          />
+          <MaintenanceGate moduleKey="tournaments">
+            <EventsPage
+              mode="tournament"
+              events={filteredEvents.filter((e) => !e.isDraft && e.status !== 'draft')}
+              myRegistrations={myRegistrations}
+              onRegisterEvent={handleSelectEventForRegister}
+              onViewDetails={handleOpenTournamentDetail}
+              onOpenPoster={handleOpenPosterEditor}
+              onGoToWorldChat={() => navigate('worldChat')}
+            />
+          </MaintenanceGate>
         )}
         {route === 'scrims' && (
-          <EventsPage
-            mode="scrim"
-            events={filteredEvents}
-            myRegistrations={myRegistrations}
-            onRegisterEvent={handleSelectEventForRegister}
-          />
+          <MaintenanceGate moduleKey="scrims">
+            <EventsPage
+              mode="scrim"
+              events={filteredEvents.filter((e) => !e.isDraft && e.status !== 'draft')}
+              myRegistrations={myRegistrations}
+              onRegisterEvent={handleSelectEventForRegister}
+              onViewDetails={handleOpenTournamentDetail}
+              onOpenPoster={handleOpenPosterEditor}
+              onGoToWorldChat={() => navigate('worldChat')}
+            />
+          </MaintenanceGate>
+        )}
+        {route === 'tournamentDetail' && detailEventId && (
+          <MaintenanceGate moduleKey="tournaments">
+            <TournamentDetailPage
+              eventId={detailEventId}
+              onBack={() => navigate('tournaments')}
+              onRegisterEvent={handleSelectEventForRegister}
+              onOpenPoster={handleOpenPosterEditor}
+              onGoToWorldChat={() => navigate('worldChat')}
+            />
+          </MaintenanceGate>
         )}
         {route === 'leaderboard' && (
           <LeaderboardPage
@@ -679,23 +1079,80 @@ const AppShell: React.FC = () => {
             onOpenPremium={() => navigate('premium')}
           />
         )}
-        {route === 'teams' && (
-          <TeamsPage
-            teams={filteredTeams}
-            events={filteredEvents}
-            myRegistrations={myRegistrations}
-            preselectedEvent={preselectedEvent}
-            onClearPreselectedEvent={() => setPreselectedEvent(null)}
-            onDataChanged={triggerRefresh}
+        {route === 'lineup' && <LineupShowcasePage />}
+        {route === 'worldChat' && (
+          <MaintenanceGate moduleKey="chat">
+            <WorldChatPage
+              onOpenEventId={handleOpenTournamentById}
+              onNavigate={navigate}
+            />
+          </MaintenanceGate>
+        )}
+        {route === 'poster' && (
+          <PosterEditor
+            events={events}
+            initialEvent={posterEvent}
+            onBack={() => navigate('tournaments')}
           />
+        )}
+        {route === 'teams' && (
+          <MaintenanceGate moduleKey="registration">
+            <TeamsPage
+              teams={filteredTeams}
+              events={filteredEvents.filter((e) => !e.isDraft && e.status !== 'draft')}
+              myRegistrations={myRegistrations}
+              preselectedEvent={preselectedEvent}
+              onClearPreselectedEvent={() => setPreselectedEvent(null)}
+              onDataChanged={triggerRefresh}
+            />
+          </MaintenanceGate>
         )}
         {route === 'live' && <LivePage streams={streams} />}
         {route === 'rewards' && <RewardsPage />}
-        {route === 'premium' && <PremiumPage />}
+        {route === 'miniGames' && <MiniGamesPage />}
+        {route === 'premium' && (
+          <MaintenanceGate moduleKey="premium">
+            <PremiumPage />
+          </MaintenanceGate>
+        )}
+        {route === 'updates' && (
+          <MaintenanceGate moduleKey="updates">
+            <UpdatesAndBookings />
+          </MaintenanceGate>
+        )}
+        {route === 'coaching' && (
+          <MaintenanceGate moduleKey="coaching">
+            <CoachingPage />
+          </MaintenanceGate>
+        )}
+        {route === 'communityHub' && (
+          <CommunityHubPage events={events} teams={teams} />
+        )}
+        {route === 'workspace' && <ManagementWorkspacePage />}
+        {route === 'aiChat' && (
+          <AiChatAndSettingsHub
+            events={events}
+            leaderboard={leaderboard}
+            teamsCount={teams.length}
+            hasHighTierPremium={hasHighTierPremium}
+            snowEnabled={snowEnabled}
+            onToggleSnow={handleToggleSnow}
+            normalSettings={normalSettings}
+            onUpdateNormalSettings={handleUpdateNormalSettings}
+            onNavigate={navigate}
+            initialMode={aiInitialMode}
+          />
+        )}
         {route === 'collab' && <CollabPage />}
         {route === 'support' && <SupportPage />}
         {route === 'profile' && (
-          <ProfilePage myRegistrations={myRegistrations} onDirtyChange={setHasUnsavedChanges} />
+          <ProfilePage
+            myRegistrations={myRegistrations}
+            onDirtyChange={setHasUnsavedChanges}
+            viewedProfileUid={viewedProfileUid}
+            seasonWinners={seasonWinners}
+            onNavigate={navigate}
+          />
         )}
         {route === 'moderator' && (
           <ModeratorPanel events={events} onRefreshPublic={triggerRefresh} />
@@ -708,6 +1165,9 @@ const AppShell: React.FC = () => {
             leaderboard={leaderboard}
             streams={streams}
             onRefreshPublic={triggerRefresh}
+            onOpenProfile={handleOpenProfileByUid}
+            initialTab={adminInitialTab}
+            onOpenQuickPopup={() => setAdminPopupOpen(true)}
           />
         )}
       </main>
@@ -719,7 +1179,7 @@ const AppShell: React.FC = () => {
       <DownloadAppBar />
 
       {/* Footer */}
-      <footer className="border-t border-white/10 bg-[#07070b] py-8 mt-auto">
+      <footer className="relative z-10 border-t border-white/10 bg-[#07070b]/90 py-8 mt-auto backdrop-blur-sm">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs text-zinc-400">
           <div>
             <div className="font-semibold text-white">
@@ -728,7 +1188,10 @@ const AppShell: React.FC = () => {
                 {branding.tagline || 'PLAY. COMPETE. DOMINATE.'}
               </span>
             </div>
-            <div className="mt-1">{branding.footerBranding || footer?.body || '© 2026 NAMO ORG. Esports & Tournament Management.'}</div>
+            <div className="mt-1">
+              {branding.footerBranding || footer?.body || '© 2027 NAMO ORG. Esports & Tournament Management.'}{' '}
+              <span className="ml-1.5 font-semibold text-purple-300">Created by {'{NAMO}SVJ'}</span>
+            </div>
             {theme.footerNote && <div className="mt-1 text-purple-300/90">{theme.footerNote}</div>}
           </div>
           <div className="flex flex-wrap items-center gap-5">
@@ -758,9 +1221,9 @@ const AppShell: React.FC = () => {
         </div>
       )}
 
-      {/* Real-time Notification Toast Pop-Up */}
-      {activeToast && (
-        <div className="fixed bottom-5 right-5 z-50 max-w-sm rounded-xl border border-purple-500/40 bg-[#14111f] p-4 shadow-2xl">
+      {/* Real-time Notification Toast Pop-Up (clears AI Chat button!) */}
+      {activeToast && normalSettings.notificationToasts && (
+        <div className="fixed bottom-20 right-4 z-50 max-w-sm rounded-xl border border-purple-500/40 bg-[#14111f] p-4 shadow-2xl">
           <div className="flex items-start justify-between gap-3">
             <div>
               <div className="text-xs font-semibold text-purple-300 uppercase tracking-wide">
@@ -781,6 +1244,58 @@ const AppShell: React.FC = () => {
         onClose={() => setHowItWorksOpen(false)}
         onNavigate={navigate}
       />
+      <GlobalSearchModal
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        events={events}
+        teams={teams}
+        onNavigate={navigate}
+        onOpenEvent={handleOpenTournamentDetail}
+        onOpenProfile={handleOpenProfileByUid}
+      />
+      {!mobileMenuOpen && (
+        <FloatingMiniWidget
+          events={events}
+          leaderboard={leaderboard}
+          onNavigate={navigate}
+          onOpenEvent={handleOpenTournamentDetail}
+        />
+      )}
+      {!mobileMenuOpen && normalSettings.showFloatingAiButton && route !== 'aiChat' && (
+        <button
+          type="button"
+          onClick={() => {
+            setAiInitialMode('chat');
+            navigate('aiChat');
+          }}
+          title="Open NAMO AI Chat & Live Mod"
+          className="fixed bottom-4 right-4 z-40 inline-flex items-center gap-2 rounded-full border border-sky-400/55 bg-gradient-to-r from-sky-600/95 to-purple-600/95 pl-1.5 pr-3.5 py-1.5 text-xs font-extrabold text-white shadow-[0_0_24px_rgba(56,189,248,0.45)] hover:opacity-95 cursor-pointer"
+        >
+          <PixelAnimeMascot size="sm" />
+          <span>AI Chat</span>
+        </button>
+      )}
+      <AdminQuickPopup
+        open={adminPopupOpen}
+        onClose={() => setAdminPopupOpen(false)}
+        onOpenAdminTab={(nextTab) => {
+          setAdminInitialTab(nextTab);
+          navigate('admin');
+        }}
+        onOpenModerator={() => navigate('moderator')}
+        onOpenWorkspace={() => navigate('workspace')}
+      />
+      <UpdateAnnouncementPopup
+        open={whatsNewOpen}
+        onClose={() => setWhatsNewOpen(false)}
+        onNavigate={navigate}
+        onOpenAdminPopup={() => setAdminPopupOpen(true)}
+      />
+      <WebsiteShareModal
+        open={shareModalOpen}
+        onClose={() => setShareModalOpen(false)}
+      />
+      {!mobileMenuOpen && <AiMiniModWidget events={events} onNavigate={navigate} />}
       <OfflineIndicator />
       <AuthModal />
     </div>

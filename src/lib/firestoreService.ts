@@ -113,6 +113,8 @@ export async function pushNotification(params: {
   category: NotificationItem['category'];
   targetAudience: NotificationItem['targetAudience'];
   targetId?: string;
+  targetRoute?: NotificationItem['targetRoute'];
+  targetEventId?: string;
   scheduledFor?: string;
   createdBy: string;
 }): Promise<void> {
@@ -123,6 +125,8 @@ export async function pushNotification(params: {
     category: params.category,
     targetAudience: params.targetAudience,
     ...(params.targetId ? { targetId: clampStr(params.targetId, 128) } : {}),
+    ...(params.targetRoute ? { targetRoute: params.targetRoute } : {}),
+    ...(params.targetEventId ? { targetEventId: clampStr(params.targetEventId, 128) } : {}),
     ...(params.scheduledFor ? { scheduledFor: clampStr(params.scheduledFor, 40) } : {}),
     createdBy: clampStr(params.createdBy, 160),
     createdAt: new Date().toISOString(),

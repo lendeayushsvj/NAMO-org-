@@ -5,6 +5,44 @@ export const HERO_BANNER_URL = '/src/assets/images/hero_arena_banner_17987080936
 export const TOURNAMENT_BANNER_URL = '/src/assets/images/tournament_ffmax_banner_1798708094606.jpg';
 export const SCRIMS_BANNER_URL = '/src/assets/images/scrims_lobby_banner_1798708094705.jpg';
 export const LIVE_THUMB_URL = '/src/assets/images/live_broadcast_thumb_1798708094571.jpg';
+export const PUBLIC_SITE_ORIGIN = 'https://namo.org.in';
+export const SHARE_DOMAIN_MODE_KEY = 'namo_use_custom_domain';
+const SHARED_APP_FALLBACK = 'https://ais-pre-asthebzpliayaj656hpsmr-857459179745.asia-northeast1.run.app';
+
+export function isUsingCustomDomain(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(SHARE_DOMAIN_MODE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function setUseCustomDomain(enabled: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(SHARE_DOMAIN_MODE_KEY, enabled ? 'true' : 'false');
+    window.dispatchEvent(new Event('namo-share-origin-changed'));
+  } catch {
+    // ignore storage issues
+  }
+}
+
+export function getActiveShareOrigin(): string {
+  if (isUsingCustomDomain()) return PUBLIC_SITE_ORIGIN;
+  if (typeof window !== 'undefined') {
+    const origin = window.location.origin;
+    if (origin && !origin.includes('localhost') && !origin.includes('127.0.0.1')) {
+      return origin;
+    }
+  }
+  return SHARED_APP_FALLBACK;
+}
+
+export function getPublicShareUrl(path = ''): string {
+  const cleanPath = path.startsWith('/') || !path ? path : `/${path}`;
+  return `${getActiveShareOrigin()}${cleanPath}`;
+}
 
 export function makeSafeId(prefix = 'id'): string {
   const rand = Math.random().toString(36).slice(2, 10);
@@ -35,6 +73,10 @@ export function sanitizeExternalUrl(url?: string): string | null {
   } catch {
     return null;
   }
+}
+
+export function sanitizeUrl(url?: string): string {
+  return sanitizeExternalUrl(url) || '';
 }
 
 export function toSafeEmbedUrl(rawUrl?: string): string | null {

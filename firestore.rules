@@ -97,7 +97,10 @@ service cloud.firestore {
           'uid', 'displayName', 'username', 'photoURL', 'gameName', 'inGameId',
           'primaryTeamId', 'primaryTeamName', 'matchesPlayed', 'wins', 'kills',
           'isBanned', 'isPremium', 'modSymbol', 'referralCode', 'referredByCode',
-          'rewardPoints', 'dailyStreak', 'lastDailyClaimDate', 'createdAt', 'updatedAt'
+          'rewardPoints', 'dailyStreak', 'lastDailyClaimDate',
+          'roles', 'playerCode', 'achievements', 'gameIds', 'lastLoginAt',
+          'lastActiveAt', 'totalOnlineMinutes', 'loginCount', 'preferredLanguage',
+          'canTagUsers', 'friends', 'createdAt', 'updatedAt'
         ])
         && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
@@ -118,6 +121,17 @@ service cloud.firestore {
         && isOptionalNumber(data, 'rewardPoints')
         && isOptionalNumber(data, 'dailyStreak')
         && isOptionalString(data, 'lastDailyClaimDate', 20)
+        && (!('roles' in data) || (data.roles is list && data.roles.size() <= 12))
+        && isOptionalString(data, 'playerCode', 24)
+        && (!('achievements' in data) || (data.achievements is list && data.achievements.size() <= 40))
+        && (!('gameIds' in data) || data.gameIds is map)
+        && isOptionalString(data, 'lastLoginAt', 40)
+        && isOptionalString(data, 'lastActiveAt', 40)
+        && isOptionalNumber(data, 'totalOnlineMinutes')
+        && isOptionalNumber(data, 'loginCount')
+        && isOptionalString(data, 'preferredLanguage', 16)
+        && isOptionalBool(data, 'canTagUsers')
+        && (!('friends' in data) || (data.friends is list && data.friends.size() <= 200))
         && data.createdAt is string && data.createdAt.size() <= 40
         && data.updatedAt is string && data.updatedAt.size() <= 40;
     }
@@ -126,7 +140,8 @@ service cloud.firestore {
       return data.keys().hasAll(['uid', 'email', 'membershipStatus', 'paymentVerified', 'freeScrimSlotAvailable', 'updatedAt'])
         && data.keys().hasOnly([
           'uid', 'email', 'whatsapp', 'instagram', 'membershipStatus',
-          'membershipExpiry', 'paymentVerified', 'freeScrimSlotAvailable', 'updatedAt'
+          'membershipExpiry', 'activatedAt', 'membershipType', 'membershipDurationDays',
+          'renewalStatus', 'paymentVerified', 'freeScrimSlotAvailable', 'updatedAt'
         ])
         && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
         && data.email is string && data.email.size() <= 160
@@ -134,6 +149,10 @@ service cloud.firestore {
         && isOptionalString(data, 'instagram', 120)
         && data.membershipStatus in ['none', 'pending_verification', 'active', 'expired']
         && isOptionalString(data, 'membershipExpiry', 40)
+        && isOptionalString(data, 'activatedAt', 40)
+        && isOptionalString(data, 'membershipType', 40)
+        && isOptionalNumber(data, 'membershipDurationDays')
+        && isOptionalString(data, 'renewalStatus', 40)
         && data.paymentVerified is bool
         && data.freeScrimSlotAvailable is bool
         && data.updatedAt is string && data.updatedAt.size() <= 40;
@@ -142,25 +161,44 @@ service cloud.firestore {
     function isValidEvent(data) {
       return data.keys().hasAll(['title', 'eventType', 'game', 'format', 'eventDate', 'totalSlots', 'filledSlots', 'status', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
-          'title', 'eventType', 'game', 'format', 'bannerUrl', 'prizePool', 'registrationFee',
-          'eventDate', 'eventTime', 'registrationDeadline', 'totalSlots', 'filledSlots',
-          'status', 'rules', 'scheduleText', 'winnersSummary', 'resultsPublished',
+          'title', 'eventType', 'game', 'format', 'bannerUrl', 'gameLogoUrl', 'description',
+          'prizePool', 'registrationFee', 'eventDate', 'endDate', 'eventTime', 'registrationOpenAt',
+          'registrationDeadline', 'totalSlots', 'filledSlots', 'status', 'isActive',
+          'scrimType', 'dayOfWeek', 'isSpecialEvent', 'roundLabel', 'formatType',
+          'qualifierConfig', 'stages', 'pointSystemSummary',
+          'rules', 'scheduleText', 'winnersSummary', 'resultsPublished',
           'resultsVerified', 'scoringSystem', 'certificateTemplateId',
-          'durationHours', 'seriesDays', 'autoBookEnabled', 'createdAt', 'updatedAt'
+          'durationHours', 'seriesDays', 'autoBookEnabled',
+          'scope', 'country', 'state', 'city', 'venue', 'venueType',
+          'isDraft', 'scheduledPublishAt', 'unlimitedSlots', 'showSlotsPublicly',
+          'entryType', 'createdAt', 'updatedAt'
         ])
         && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
         && data.eventType in ['tournament', 'scrim']
         && data.game is string && data.game.size() >= 1 && data.game.size() <= 60
         && data.format is string && data.format.size() >= 1 && data.format.size() <= 60
-        && isOptionalString(data, 'bannerUrl', 500)
+        && isOptionalString(data, 'bannerUrl', 150000)
+        && isOptionalString(data, 'gameLogoUrl', 150000)
+        && isOptionalString(data, 'description', 2000)
         && isOptionalString(data, 'prizePool', 60)
         && isOptionalString(data, 'registrationFee', 40)
         && data.eventDate is string && data.eventDate.size() <= 30
+        && isOptionalString(data, 'endDate', 30)
         && isOptionalString(data, 'eventTime', 30)
+        && isOptionalString(data, 'registrationOpenAt', 40)
         && isOptionalString(data, 'registrationDeadline', 40)
-        && data.totalSlots is number && data.totalSlots >= 1 && data.totalSlots <= 500
-        && data.filledSlots is number && data.filledSlots >= 0 && data.filledSlots <= 500
+        && data.totalSlots is number && data.totalSlots >= 1 && data.totalSlots <= 10000
+        && data.filledSlots is number && data.filledSlots >= 0 && data.filledSlots <= 10000
         && data.status in ['draft', 'open', 'closed', 'live', 'completed', 'inactive']
+        && isOptionalBool(data, 'isActive')
+        && (!('scrimType' in data) || data.scrimType in ['daily', 'weekly', 'special'])
+        && isOptionalString(data, 'dayOfWeek', 20)
+        && isOptionalBool(data, 'isSpecialEvent')
+        && isOptionalString(data, 'roundLabel', 60)
+        && isOptionalString(data, 'formatType', 60)
+        && (!('qualifierConfig' in data) || data.qualifierConfig is map)
+        && (!('stages' in data) || (data.stages is list && data.stages.size() <= 16))
+        && isOptionalString(data, 'pointSystemSummary', 1000)
         && isOptionalString(data, 'rules', 4000)
         && isOptionalString(data, 'scheduleText', 2000)
         && isOptionalString(data, 'winnersSummary', 1000)
@@ -171,6 +209,17 @@ service cloud.firestore {
         && isOptionalNumber(data, 'durationHours')
         && isOptionalNumber(data, 'seriesDays')
         && isOptionalBool(data, 'autoBookEnabled')
+        && (!('scope' in data) || data.scope in ['global', 'regional', 'national', 'state', 'city', 'local'])
+        && isOptionalString(data, 'country', 60)
+        && isOptionalString(data, 'state', 60)
+        && isOptionalString(data, 'city', 60)
+        && isOptionalString(data, 'venue', 160)
+        && (!('venueType' in data) || data.venueType in ['online', 'lan'])
+        && isOptionalBool(data, 'isDraft')
+        && isOptionalString(data, 'scheduledPublishAt', 40)
+        && isOptionalBool(data, 'unlimitedSlots')
+        && isOptionalBool(data, 'showSlotsPublicly')
+        && (!('entryType' in data) || data.entryType in ['free', 'paid'])
         && data.createdAt is string && data.createdAt.size() <= 40
         && data.updatedAt is string && data.updatedAt.size() <= 40;
     }
@@ -351,12 +400,14 @@ service cloud.firestore {
 
     function isValidNotification(data) {
       return data.keys().hasAll(['title', 'message', 'category', 'targetAudience', 'createdBy', 'createdAt'])
-        && data.keys().hasOnly(['title', 'message', 'category', 'targetAudience', 'targetId', 'scheduledFor', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly(['title', 'message', 'category', 'targetAudience', 'targetId', 'targetRoute', 'targetEventId', 'scheduledFor', 'createdBy', 'createdAt'])
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
         && data.message is string && data.message.size() >= 1 && data.message.size() <= 600
         && data.category in ['announcement', 'registration', 'lobby', 'live', 'results', 'system', 'certificate', 'premium']
         && data.targetAudience in ['all', 'user', 'team', 'game', 'event']
         && isOptionalString(data, 'targetId', 128)
+        && isOptionalString(data, 'targetRoute', 40)
+        && isOptionalString(data, 'targetEventId', 128)
         && isOptionalString(data, 'scheduledFor', 40)
         && data.createdBy is string && data.createdBy.size() <= 160
         && data.createdAt is string && data.createdAt.size() <= 40;
@@ -415,15 +466,24 @@ service cloud.firestore {
 
     function isValidPremiumRequest(data) {
       return data.keys().hasAll(['userId', 'userName', 'planName', 'priceInr', 'status', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['userId', 'userName', 'teamName', 'contactEmail', 'planName', 'priceInr', 'status', 'note', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'userId', 'userName', 'teamName', 'contactEmail', 'planName', 'priceInr',
+          'originalPrice', 'discountAmount', 'couponCode', 'offerId', 'planDurationDays',
+          'status', 'note', 'createdAt', 'updatedAt'
+        ])
         && data.userId is string && data.userId.size() <= 128
         && data.userName is string && data.userName.size() <= 80
         && isOptionalString(data, 'teamName', 80)
         && isOptionalString(data, 'contactEmail', 160)
-        && data.planName is string && data.planName.size() <= 60
-        && data.priceInr is number && data.priceInr == 199
+        && data.planName is string && data.planName.size() <= 80
+        && data.priceInr is number && data.priceInr >= 0 && data.priceInr <= 50000
+        && isOptionalNumber(data, 'originalPrice')
+        && isOptionalNumber(data, 'discountAmount')
+        && isOptionalString(data, 'couponCode', 40)
+        && isOptionalString(data, 'offerId', 128)
+        && isOptionalNumber(data, 'planDurationDays')
         && data.status in ['pending_verification', 'active', 'expired', 'rejected']
-        && isOptionalString(data, 'note', 400)
+        && isOptionalString(data, 'note', 600)
         && data.createdAt is string && data.createdAt.size() <= 40
         && data.updatedAt is string && data.updatedAt.size() <= 40;
     }
@@ -687,6 +747,197 @@ service cloud.firestore {
         && data.createdAt is string && data.createdAt.size() <= 40;
     }
 
+    // ---------- Phase 3 Validation Blueprints ----------
+    function isValidLineupEntry(data) {
+      return data.keys().hasAll(['teamName', 'game', 'captainName', 'players', 'isOfficial', 'approved', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'teamId', 'teamName', 'tag', 'logoUrl', 'description', 'game', 'captainName',
+          'captainUid', 'players', 'isOfficial', 'approved', 'status', 'socialLinks',
+          'createdAt', 'updatedAt'
+        ])
+        && isOptionalString(data, 'teamId', 128)
+        && data.teamName is string && data.teamName.size() >= 2 && data.teamName.size() <= 80
+        && isOptionalString(data, 'tag', 16)
+        && isOptionalString(data, 'logoUrl', 150000)
+        && isOptionalString(data, 'description', 800)
+        && data.game is string && data.game.size() >= 1 && data.game.size() <= 60
+        && data.captainName is string && data.captainName.size() >= 1 && data.captainName.size() <= 80
+        && isOptionalString(data, 'captainUid', 128)
+        && data.players is list && data.players.size() <= 12
+        && data.isOfficial is bool
+        && data.approved is bool
+        && (!('status' in data) || data.status in ['pending', 'approved', 'rejected'])
+        && (!('socialLinks' in data) || data.socialLinks is map)
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidLineupAnnouncement(data) {
+      return data.keys().hasAll(['title', 'category', 'body', 'published', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'category', 'body', 'teamName', 'bannerUrl', 'published', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 140
+        && data.category in ['New Lineup Revealed', 'Roster Update', 'Player Signing', 'New Coach Announcement', 'Team Achievement', 'Tournament Participation']
+        && data.body is string && data.body.size() >= 2 && data.body.size() <= 2000
+        && isOptionalString(data, 'teamName', 80)
+        && isOptionalString(data, 'bannerUrl', 150000)
+        && data.published is bool
+        && isOptionalString(data, 'createdBy', 160)
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidWorldChatMessage(data) {
+      return data.keys().hasAll(['channelId', 'channelType', 'senderUid', 'senderName', 'text', 'createdAt'])
+        && data.keys().hasOnly([
+          'channelId', 'channelType', 'senderUid', 'senderName', 'senderPhoto',
+          'senderRole', 'isPremium', 'modSymbol', 'text', 'imageUrl', 'videoUrl',
+          'linkUrl', 'replyToId', 'replyToName', 'replyToText', 'mentions',
+          'isHiddenTag', 'createdAt'
+        ])
+        && data.channelId is string && data.channelId.size() >= 2 && data.channelId.size() <= 128
+        && data.channelType in ['global', 'game', 'team', 'tournament']
+        && data.senderUid is string && data.senderUid == request.auth.uid
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80
+        && isOptionalString(data, 'senderPhoto', 120000)
+        && (!('senderRole' in data) || data.senderRole in ['user', 'moderator', 'admin', 'founder'])
+        && isOptionalBool(data, 'isPremium')
+        && isOptionalString(data, 'modSymbol', 20)
+        && data.text is string && data.text.size() <= 1000
+        && isOptionalString(data, 'imageUrl', 150000)
+        && isOptionalString(data, 'videoUrl', 500)
+        && isOptionalString(data, 'linkUrl', 500)
+        && isOptionalString(data, 'replyToId', 128)
+        && isOptionalString(data, 'replyToName', 80)
+        && isOptionalString(data, 'replyToText', 200)
+        && (!('mentions' in data) || (data.mentions is list && data.mentions.size() <= 20))
+        && isOptionalBool(data, 'isHiddenTag')
+        && data.createdAt is string && data.createdAt.size() <= 40;
+    }
+
+    function isValidChatReport(data) {
+      return data.keys().hasAll(['messageId', 'channelId', 'reporterUid', 'reportedUid', 'reportedName', 'reason', 'status', 'createdAt'])
+        && data.keys().hasOnly(['messageId', 'channelId', 'reporterUid', 'reportedUid', 'reportedName', 'messagePreview', 'reason', 'status', 'createdAt'])
+        && data.messageId is string && data.messageId.size() <= 128
+        && data.channelId is string && data.channelId.size() <= 128
+        && data.reporterUid is string && data.reporterUid == request.auth.uid
+        && data.reportedUid is string && data.reportedUid.size() <= 128
+        && data.reportedName is string && data.reportedName.size() <= 80
+        && isOptionalString(data, 'messagePreview', 240)
+        && data.reason is string && data.reason.size() >= 2 && data.reason.size() <= 400
+        && data.status in ['open', 'reviewed', 'dismissed', 'actioned']
+        && data.createdAt is string && data.createdAt.size() <= 40;
+    }
+
+    function isValidCoupon(data) {
+      return data.keys().hasAll(['code', 'discountPercent', 'active', 'maxUses', 'usedCount', 'perUserLimit', 'minPurchaseAmount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'code', 'description', 'discountPercent', 'active', 'startDate', 'expiryDate',
+          'maxUses', 'usedCount', 'perUserLimit', 'minPurchaseAmount', 'applicablePlans',
+          'createdAt', 'updatedAt'
+        ])
+        && data.code is string && data.code.size() >= 2 && data.code.size() <= 32
+        && isOptionalString(data, 'description', 240)
+        && data.discountPercent is number && data.discountPercent >= 1 && data.discountPercent <= 100
+        && data.active is bool
+        && isOptionalString(data, 'startDate', 40)
+        && isOptionalString(data, 'expiryDate', 40)
+        && data.maxUses is number && data.maxUses >= 1 && data.maxUses <= 100000
+        && data.usedCount is number && data.usedCount >= 0 && data.usedCount <= data.maxUses
+        && data.perUserLimit is number && data.perUserLimit >= 1 && data.perUserLimit <= 100
+        && data.minPurchaseAmount is number && data.minPurchaseAmount >= 0
+        && (!('applicablePlans' in data) || data.applicablePlans is list)
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidCouponRedemption(data) {
+      return data.keys().hasAll(['couponId', 'couponCode', 'userId', 'userName', 'discountPercent', 'createdAt'])
+        && data.keys().hasOnly(['couponId', 'couponCode', 'userId', 'userName', 'originalAmount', 'finalAmount', 'discountPercent', 'createdAt'])
+        && data.couponId is string && data.couponId.size() <= 128
+        && data.couponCode is string && data.couponCode.size() <= 32
+        && data.userId is string && data.userId == request.auth.uid
+        && data.userName is string && data.userName.size() <= 80
+        && isOptionalNumber(data, 'originalAmount')
+        && isOptionalNumber(data, 'finalAmount')
+        && data.discountPercent is number
+        && data.createdAt is string && data.createdAt.size() <= 40;
+    }
+
+    function isValidRewardTransaction(data) {
+      return data.keys().hasAll(['userId', 'type', 'points', 'reason', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'userName', 'type', 'points', 'balanceAfter', 'reason', 'refId', 'createdBy', 'createdAt'])
+        && data.userId is string && data.userId.size() <= 128
+        && isOptionalString(data, 'userName', 80)
+        && data.type in ['award', 'deduct', 'redeem', 'daily', 'referral', 'task']
+        && data.points is number
+        && isOptionalNumber(data, 'balanceAfter')
+        && data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 240
+        && isOptionalString(data, 'refId', 128)
+        && isOptionalString(data, 'createdBy', 160)
+        && data.createdAt is string && data.createdAt.size() <= 40;
+    }
+
+    function isValidRedemptionOffer(data) {
+      return data.keys().hasAll(['title', 'pointsRequired', 'durationDays', 'totalStock', 'claimedCount', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'title', 'description', 'pointsRequired', 'durationDays', 'totalStock',
+          'claimedCount', 'startDate', 'expiryDate', 'eligibility', 'active',
+          'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+        && isOptionalString(data, 'description', 500)
+        && data.pointsRequired is number && data.pointsRequired >= 100
+        && data.durationDays is number && data.durationDays >= 1 && data.durationDays <= 3650
+        && data.totalStock is number && data.totalStock >= 1 && data.totalStock <= 10000
+        && data.claimedCount is number && data.claimedCount >= 0 && data.claimedCount <= data.totalStock
+        && isOptionalString(data, 'startDate', 40)
+        && isOptionalString(data, 'expiryDate', 40)
+        && isOptionalString(data, 'eligibility', 240)
+        && data.active is bool
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidMembershipOffer(data) {
+      return data.keys().hasAll(['title', 'originalPrice', 'discountedPrice', 'durationDays', 'totalStock', 'claimedCount', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'title', 'description', 'originalPrice', 'discountedPrice', 'durationDays',
+          'totalStock', 'claimedCount', 'expiryDate', 'active', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+        && isOptionalString(data, 'description', 500)
+        && data.originalPrice is number && data.originalPrice >= 0
+        && data.discountedPrice is number && data.discountedPrice >= 0
+        && data.durationDays is number && data.durationDays >= 1 && data.durationDays <= 3650
+        && data.totalStock is number && data.totalStock >= 1 && data.totalStock <= 10000
+        && data.claimedCount is number && data.claimedCount >= 0 && data.claimedCount <= data.totalStock
+        && isOptionalString(data, 'expiryDate', 40)
+        && data.active is bool
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidExtensionRequest(data) {
+      return data.keys().hasAll(['userId', 'userName', 'requestedDays', 'reason', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'userId', 'userName', 'teamName', 'contactEmail', 'requestedDays', 'approvedDays',
+          'currentExpiry', 'newExpiry', 'reason', 'adminNote', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.userId is string && data.userId.size() <= 128
+        && data.userName is string && data.userName.size() <= 80
+        && isOptionalString(data, 'teamName', 80)
+        && isOptionalString(data, 'contactEmail', 160)
+        && data.requestedDays is number && data.requestedDays >= 1 && data.requestedDays <= 365
+        && isOptionalNumber(data, 'approvedDays')
+        && isOptionalString(data, 'currentExpiry', 40)
+        && isOptionalString(data, 'newExpiry', 40)
+        && data.reason is string && data.reason.size() >= 2 && data.reason.size() <= 600
+        && isOptionalString(data, 'adminNote', 400)
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
     // ---------- Connection Check ----------
     match /test/connection {
       allow get: if true;
@@ -759,7 +1010,7 @@ service cloud.firestore {
     // ---------- Users ----------
     match /users/{userId} {
       allow get: if isValidId(userId) && isSignedIn();
-      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow list: if isSignedIn();
       allow create: if isValidId(userId)
         && isVerified()
         && isOwner(userId)
@@ -781,8 +1032,22 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'displayName', 'username', 'photoURL', 'gameName', 'inGameId',
               'primaryTeamId', 'primaryTeamName', 'referralCode', 'referredByCode',
-              'dailyStreak', 'lastDailyClaimDate', 'updatedAt'
+              'dailyStreak', 'lastDailyClaimDate', 'playerCode', 'gameIds',
+              'lastLoginAt', 'lastActiveAt', 'totalOnlineMinutes', 'loginCount',
+              'preferredLanguage', 'friends', 'updatedAt'
             ])
+          ) ||
+          (
+            isOwner(userId)
+            && incoming().uid == existing().uid
+            && incoming().createdAt == existing().createdAt
+            && incoming().isBanned == existing().isBanned
+            && incoming().isPremium == existing().isPremium
+            && incoming().diff(existing()).affectedKeys().hasOnly(['rewardPoints', 'updatedAt'])
+            && incoming().rewardPoints is number
+            && incoming().rewardPoints == (existing().get('rewardPoints', 0) + 500)
+            && !exists(/databases/$(database)/documents/updateBonusClaims/$(('v3_2027_' + userId)))
+            && existsAfter(/databases/$(database)/documents/updateBonusClaims/$(('v3_2027_' + userId)))
           )
         );
       allow delete: if isValidId(userId) && isAdmin();
@@ -1166,6 +1431,413 @@ service cloud.firestore {
         && refId == request.auth.uid
         && incoming().referrerUid != request.auth.uid;
       allow update, delete: if isAdmin();
+    }
+
+    // ---------- Phase 3: Team Lineup & Announcements ----------
+    match /lineupShowcase/{lineupId} {
+      allow get: if isValidId(lineupId) && (isAdmin() || existing().approved == true || (isSignedIn() && existing().captainUid == request.auth.uid));
+      allow list: if isAdmin() || resource.data.approved == true || (isSignedIn() && resource.data.captainUid == request.auth.uid);
+      allow create: if isValidId(lineupId) && isVerified() && isValidLineupEntry(incoming()) && (
+        isAdmin() ||
+        (incoming().approved == false && incoming().isOfficial == false && incoming().captainUid == request.auth.uid)
+      );
+      allow update: if isValidId(lineupId) && isAdmin() && isValidLineupEntry(incoming());
+      allow delete: if isValidId(lineupId) && isAdmin();
+    }
+
+    match /lineupAnnouncements/{annId} {
+      allow get: if isValidId(annId) && (isAdmin() || existing().published == true);
+      allow list: if isAdmin() || resource.data.published == true;
+      allow create, update: if isValidId(annId) && isAdmin() && isValidLineupAnnouncement(incoming());
+      allow delete: if isValidId(annId) && isAdmin();
+    }
+
+    // ---------- Phase 3: World / Community Chat ----------
+    match /worldChat/{messageId} {
+      allow get: if isValidId(messageId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(messageId) && isVerified() && isValidWorldChatMessage(incoming());
+      allow update: if false;
+      allow delete: if isValidId(messageId) && (
+        isAdmin() ||
+        isAuthorizedModerator() ||
+        (isSignedIn() && existing().senderUid == request.auth.uid)
+      );
+    }
+
+    match /chatReports/{reportId} {
+      allow get: if isValidId(reportId) && (isAdmin() || isAuthorizedModerator());
+      allow list: if isAdmin() || isAuthorizedModerator();
+      allow create: if isValidId(reportId) && isVerified() && isValidChatReport(incoming()) && incoming().status == 'open';
+      allow update: if isValidId(reportId) && (isAdmin() || isAuthorizedModerator()) && isValidChatReport(incoming());
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+
+    // ---------- Phase 3: Coupons, Redemptions, Offers & Extensions ----------
+    match /coupons/{couponId} {
+      allow get: if isValidId(couponId) && (isAdmin() || existing().active == true);
+      allow list: if isAdmin() || resource.data.active == true;
+      allow create, delete: if isValidId(couponId) && isAdmin();
+      allow update: if isValidId(couponId) && isValidCoupon(incoming()) && (
+        isAdmin() ||
+        (
+          isVerified()
+          && incoming().code == existing().code
+          && incoming().discountPercent == existing().discountPercent
+          && incoming().active == existing().active
+          && existing().active == true
+          && incoming().usedCount == existing().usedCount + 1
+          && incoming().usedCount <= existing().maxUses
+          && incoming().diff(existing()).affectedKeys().hasOnly(['usedCount', 'updatedAt'])
+        )
+      );
+    }
+
+    match /couponRedemptions/{redId} {
+      allow get: if isValidId(redId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(redId) && isVerified() && isValidCouponRedemption(incoming());
+      allow update, delete: if isAdmin();
+    }
+
+    match /rewardTransactions/{txId} {
+      allow get: if isValidId(txId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(txId) && isValidRewardTransaction(incoming()) && (
+        isAdmin() ||
+        (isVerified() && incoming().userId == request.auth.uid && incoming().type in ['redeem', 'daily', 'referral'])
+      );
+      allow update, delete: if isAdmin();
+    }
+
+    match /redemptionOffers/{offerId} {
+      allow get: if isValidId(offerId);
+      allow list: if true;
+      allow create, delete: if isValidId(offerId) && isAdmin();
+      allow update: if isValidId(offerId) && isValidRedemptionOffer(incoming()) && (
+        isAdmin() ||
+        (
+          isVerified()
+          && existing().active == true
+          && incoming().pointsRequired == existing().pointsRequired
+          && incoming().durationDays == existing().durationDays
+          && incoming().totalStock == existing().totalStock
+          && incoming().claimedCount == existing().claimedCount + 1
+          && incoming().claimedCount <= existing().totalStock
+          && incoming().diff(existing()).affectedKeys().hasOnly(['claimedCount', 'updatedAt'])
+        )
+      );
+    }
+
+    match /membershipOffers/{offerId} {
+      allow get: if isValidId(offerId);
+      allow list: if true;
+      allow create, delete: if isValidId(offerId) && isAdmin();
+      allow update: if isValidId(offerId) && isValidMembershipOffer(incoming()) && (
+        isAdmin() ||
+        (
+          isVerified()
+          && existing().active == true
+          && incoming().originalPrice == existing().originalPrice
+          && incoming().discountedPrice == existing().discountedPrice
+          && incoming().totalStock == existing().totalStock
+          && incoming().claimedCount == existing().claimedCount + 1
+          && incoming().claimedCount <= existing().totalStock
+          && incoming().diff(existing()).affectedKeys().hasOnly(['claimedCount', 'updatedAt'])
+        )
+      );
+    }
+
+    match /extensionRequests/{reqId} {
+      allow get: if isValidId(reqId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(reqId) && isVerified() && isValidExtensionRequest(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'pending';
+      allow update: if isValidId(reqId) && isAdmin() && isValidExtensionRequest(incoming());
+      allow delete: if isValidId(reqId) && isAdmin();
+    }
+
+    // ---------- NAMO ORG 2.0 Collections ----------
+    match /idpRecords/{idpId} {
+      allow get: if isValidId(idpId) && (
+        isAdmin() || isAuthorizedModerator() ||
+        (isSignedIn() && existing().targetType == 'player' && existing().targetId == request.auth.uid)
+      );
+      allow list: if isAdmin() || isAuthorizedModerator() || (isSignedIn() && resource.data.targetId == request.auth.uid);
+      allow create, update: if isValidId(idpId) && (isAdmin() || isAuthorizedModerator()) && incoming().keys().hasAll(['targetType', 'targetName', 'roomId', 'password', 'status', 'assignedBy', 'createdAt', 'updatedAt']);
+      allow delete: if isValidId(idpId) && isAdmin();
+    }
+
+    match /userSessions/{sessionId} {
+      allow get: if isValidId(sessionId) && (isAdmin() || isAuthorizedModerator() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || isAuthorizedModerator();
+      allow create: if isValidId(sessionId) && isVerified() && incoming().userId == request.auth.uid;
+      allow update, delete: if isAdmin();
+    }
+
+    match /bookings/{bookingId} {
+      allow get: if isValidId(bookingId) && isSignedIn();
+      allow list: if isAdmin() || isAuthorizedModerator() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(bookingId) && isVerified() && incoming().userId == request.auth.uid;
+      allow update: if isValidId(bookingId) && (isAdmin() || isAuthorizedModerator() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow delete: if isValidId(bookingId) && isAdmin();
+    }
+
+    match /directMessages/{dmId} {
+      allow get: if isValidId(dmId) && isSignedIn() && (
+        existing().senderUid == request.auth.uid || existing().recipientUid == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn();
+      allow create: if isValidId(dmId) && isVerified() && incoming().senderUid == request.auth.uid;
+      allow update: if false;
+      allow delete: if isValidId(dmId) && (isAdmin() || (isSignedIn() && existing().senderUid == request.auth.uid));
+    }
+
+    match /friendRequests/{reqId} {
+      allow get: if isValidId(reqId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(reqId) && isVerified() && incoming().fromUid == request.auth.uid;
+      allow update: if isValidId(reqId) && isSignedIn() && (existing().toUid == request.auth.uid || existing().fromUid == request.auth.uid || isAdmin());
+      allow delete: if isValidId(reqId) && isSignedIn() && (existing().toUid == request.auth.uid || existing().fromUid == request.auth.uid || isAdmin());
+    }
+
+    match /coachPosts/{postId} {
+      allow get: if isValidId(postId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create, update: if isValidId(postId) && isVerified() && incoming().authorUid == request.auth.uid;
+      allow delete: if isValidId(postId) && (isAdmin() || (isSignedIn() && existing().authorUid == request.auth.uid));
+    }
+
+    match /workspaceMessages/{msgId} {
+      allow get, list: if isAdmin() || isAuthorizedModerator();
+      allow create: if isValidId(msgId) && (isAdmin() || isAuthorizedModerator()) && incoming().senderUid == request.auth.uid;
+      allow update: if false;
+      allow delete: if isValidId(msgId) && (isAdmin() || (isSignedIn() && existing().senderUid == request.auth.uid));
+    }
+
+    match /workspacePolls/{pollId} {
+      allow get, list: if isAdmin() || isAuthorizedModerator();
+      allow create, update: if isValidId(pollId) && (isAdmin() || isAuthorizedModerator());
+      allow delete: if isValidId(pollId) && isAdmin();
+    }
+
+    match /workspaceTasks/{taskId} {
+      allow get, list: if isAdmin() || isAuthorizedModerator();
+      allow create, update: if isValidId(taskId) && (isAdmin() || isAuthorizedModerator());
+      allow delete: if isValidId(taskId) && isAdmin();
+    }
+
+    match /updateCenter/{updId} {
+      allow get: if isValidId(updId) && (isAdmin() || existing().published == true);
+      allow list: if isAdmin() || resource.data.published == true;
+      allow create, update, delete: if isValidId(updId) && isAdmin();
+    }
+
+    match /mediaAssets/{assetId} {
+      allow get, list: if true;
+      allow create, update: if isValidId(assetId) && (isAdmin() || isAuthorizedModerator());
+      allow delete: if isValidId(assetId) && isAdmin();
+    }
+
+    match /savedThemes/{themeId} {
+      allow get, list: if isAdmin();
+      allow create, update, delete: if isValidId(themeId) && isAdmin();
+    }
+
+    match /archivedEvents/{archId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(archId) && isAdmin();
+      allow update, delete: if isFounderAdmin();
+    }
+
+    match /notificationSubs/{subId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(subId) && incoming().keys().hasAll(['contactType', 'contactValue', 'createdAt']);
+      allow update, delete: if isAdmin();
+    }
+
+    match /aiActionLogs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(logId) && isAdmin();
+      allow update, delete: if isFounderAdmin();
+    }
+
+    match /aiReports/{repId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(repId) && isAdmin();
+      allow update, delete: if isFounderAdmin();
+    }
+
+    match /eventComments/{commentId} {
+      allow get, list: if true;
+      allow create: if isValidId(commentId)
+        && isVerified()
+        && incoming().authorUid == request.auth.uid
+        && incoming().eventId is string && incoming().eventId.size() >= 1 && incoming().eventId.size() <= 128
+        && incoming().text is string && incoming().text.size() >= 1 && incoming().text.size() <= 800;
+      allow update: if false;
+      allow delete: if isValidId(commentId) && (
+        isAdmin() ||
+        isAuthorizedModerator() ||
+        (isSignedIn() && existing().authorUid == request.auth.uid)
+      );
+    }
+
+    match /pinnedItems/{pinId} {
+      allow get, list: if true;
+      allow create, update: if isValidId(pinId)
+        && isAdmin()
+        && incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 160
+        && incoming().kind in ['tournament', 'scrim', 'announcement', 'lineup', 'custom']
+        && incoming().badgeLabel is string && incoming().badgeLabel.size() <= 40
+        && incoming().active is bool;
+      allow delete: if isValidId(pinId) && isAdmin();
+    }
+
+    match /seasonWinners/{winnerId} {
+      allow get, list: if true;
+      allow create, update, delete: if isValidId(winnerId) && isAdmin();
+    }
+
+    match /miniGameScores/{scoreId} {
+      allow get, list: if true;
+      allow create: if isValidId(scoreId)
+        && isVerified()
+        && incoming().userId == request.auth.uid
+        && incoming().gameKey in ['quiz', 'guess', 'rps', 'ttt', 'memory', 'challenge']
+        && incoming().score is number
+        && incoming().pointsEarned is number && incoming().pointsEarned >= 0 && incoming().pointsEarned <= 100;
+      allow update, delete: if isValidId(scoreId) && isAdmin();
+    }
+
+    match /aiModFlags/{flagId} {
+      allow get, list: if isAdmin() || isAuthorizedModerator();
+      allow create: if isValidId(flagId)
+        && isVerified()
+        && incoming().senderUid == request.auth.uid
+        && incoming().status == 'open';
+      allow update: if isValidId(flagId) && (isAdmin() || isAuthorizedModerator());
+      allow delete: if isValidId(flagId) && isAdmin();
+    }
+
+    match /updateBonusClaims/{claimId} {
+      allow get: if isValidId(claimId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(claimId)
+        && isVerified()
+        && claimId == ('v3_2027_' + request.auth.uid)
+        && incoming().userId == request.auth.uid
+        && incoming().campaignId == 'v3_2027'
+        && incoming().points == 500
+        && incoming().createdAt is string;
+      allow update, delete: if false;
+    }
+
+    // ---------- Community Hub, Live Coaching, Ads & Staff Videos ----------
+    match /scrimPolls/{pollId} {
+      allow get, list: if true;
+      allow create: if isValidId(pollId)
+        && isVerified()
+        && incoming().createdByUid == request.auth.uid
+        && incoming().title is string && incoming().title.size() >= 2 && incoming().title.size() <= 140
+        && incoming().slotTimeLabel is string && incoming().slotTimeLabel.size() >= 1 && incoming().slotTimeLabel.size() <= 60
+        && incoming().status in ['open', 'confirmed', 'closed']
+        && incoming().votes is list && incoming().votes.size() <= 100;
+      allow update: if isValidId(pollId) && (
+        isAdmin() ||
+        isAuthorizedModerator() ||
+        (
+          isVerified()
+          && incoming().title == existing().title
+          && incoming().status == existing().status
+          && incoming().get('roomId', '') == existing().get('roomId', '')
+          && incoming().votes is list && incoming().votes.size() <= 100
+          && incoming().diff(existing()).affectedKeys().hasOnly(['votes', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(pollId) && (isAdmin() || isAuthorizedModerator());
+    }
+
+    match /coachProfiles/{coachId} {
+      allow get, list: if true;
+      allow create, update: if isValidId(coachId) && (
+        isAdmin() ||
+        (isVerified() && existing().uid == request.auth.uid
+          && incoming().diff(existing()).affectedKeys().hasOnly(['upiId', 'donationNote', 'bio', 'updatedAt']))
+      );
+      allow delete: if isValidId(coachId) && isAdmin();
+    }
+
+    match /liveSessions/{sessionId} {
+      allow get, list: if true;
+      allow create: if isValidId(sessionId)
+        && isVerified()
+        && incoming().coachUid == request.auth.uid
+        && incoming().title is string && incoming().title.size() >= 2 && incoming().title.size() <= 140
+        && incoming().status in ['live', 'ended'];
+      allow update: if isValidId(sessionId) && (isAdmin() || (isVerified() && existing().coachUid == request.auth.uid));
+      allow delete: if isValidId(sessionId) && (isAdmin() || (isVerified() && existing().coachUid == request.auth.uid));
+    }
+
+    match /adContracts/{contractId} {
+      allow get: if isValidId(contractId) && (
+        isAdmin() || (isSignedIn() && existing().requesterUid == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isSignedIn() && resource.data.requesterUid == request.auth.uid);
+      allow create: if isValidId(contractId)
+        && isVerified()
+        && incoming().requesterUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().brandOrService is string && incoming().brandOrService.size() >= 2 && incoming().brandOrService.size() <= 120
+        && incoming().budgetInr is number && incoming().budgetInr >= 0 && incoming().budgetInr <= 10000000;
+      allow update: if isValidId(contractId) && isAdmin();
+      allow delete: if isValidId(contractId) && isAdmin();
+    }
+
+    match /teamInvites/{inviteId} {
+      allow get: if isValidId(inviteId) && (
+        isAdmin() || (isSignedIn() && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid))
+      );
+      allow list: if isSignedIn();
+      allow create: if isValidId(inviteId)
+        && isVerified()
+        && incoming().fromUid == request.auth.uid
+        && incoming().toUid != request.auth.uid
+        && incoming().status == 'pending';
+      allow update: if isValidId(inviteId) && isVerified() && (
+        isAdmin() ||
+        (existing().toUid == request.auth.uid && incoming().status in ['accepted', 'rejected'])
+      );
+      allow delete: if isValidId(inviteId) && isSignedIn() && (
+        isAdmin() || existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid
+      );
+    }
+
+    match /socialVideos/{videoId} {
+      allow get, list: if true;
+      allow create: if isValidId(videoId)
+        && (isAdmin() || isAuthorizedModerator())
+        && incoming().postedByUid == request.auth.uid
+        && incoming().title is string && incoming().title.size() >= 2 && incoming().title.size() <= 140
+        && incoming().videoUrl is string && incoming().videoUrl.size() <= 500;
+      allow update: if isValidId(videoId) && (isAdmin() || isAuthorizedModerator());
+      allow delete: if isValidId(videoId) && (isAdmin() || isAuthorizedModerator());
+    }
+
+    match /disputeProofs/{proofId} {
+      allow get: if isValidId(proofId) && (
+        isAdmin() || isAuthorizedModerator() || (isSignedIn() && existing().submittedByUid == request.auth.uid)
+      );
+      allow list: if isAdmin() || isAuthorizedModerator() || (isSignedIn() && resource.data.submittedByUid == request.auth.uid);
+      allow create: if isValidId(proofId)
+        && isVerified()
+        && incoming().submittedByUid == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().eventTitle is string && incoming().eventTitle.size() >= 2 && incoming().eventTitle.size() <= 140
+        && (!('screenshotDataUrl' in incoming()) || (incoming().screenshotDataUrl is string && incoming().screenshotDataUrl.size() <= 150000));
+      allow update: if isValidId(proofId) && (isAdmin() || isAuthorizedModerator());
+      allow delete: if isValidId(proofId) && isAdmin();
     }
   }
 }

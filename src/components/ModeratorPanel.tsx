@@ -38,6 +38,7 @@ import {
   formatDateTime,
   makeSafeId,
 } from '../lib/validation';
+import { QuickMessagePlayerModal, type QuickDmTarget } from './QuickMessagePlayerModal';
 import {
   MODERATOR_EMAIL,
   type EsportsEvent,
@@ -46,9 +47,10 @@ import {
   type Registration,
   type SupportMessage,
   type SupportTicket,
+  type UserProfile,
 } from '../types';
 
-type ModTab = 'events' | 'registrations' | 'slots' | 'support' | 'notifications' | 'reports';
+type ModTab = 'events' | 'registrations' | 'slots' | 'support' | 'messagePlayer' | 'notifications' | 'reports';
 
 interface Props {
   events: EsportsEvent[];
@@ -81,6 +83,9 @@ export const ModeratorPanel: React.FC<Props> = ({ events, onRefreshPublic }) => 
   const [selectedTicketId, setSelectedTicketId] = useState('');
   const [messages, setMessages] = useState<SupportMessage[]>([]);
   const [replyText, setReplyText] = useState('');
+  const [playersList, setPlayersList] = useState<UserProfile[]>([]);
+  const [playerSearch, setPlayerSearch] = useState('');
+  const [dmTarget, setDmTarget] = useState<QuickDmTarget | null>(null);
 
   // Create Tournament / Scrim form for Moderators
   const [evType, setEvType] = useState<'tournament' | 'scrim'>('scrim');
@@ -231,6 +236,19 @@ export const ModeratorPanel: React.FC<Props> = ({ events, onRefreshPublic }) => 
       setMessages(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<SupportMessage, 'id'>) })));
     });
   }, [fullyVerified, perms.canViewSupport, selectedTicketId]);
+
+  useEffect(() => {
+    if (!fullyVerified || tab !== 'messagePlayer' || playersList.length > 0) return;
+    getDocs(query(collection(db, 'users'), limit(120)))
+      .then((snap) => {
+        setPlayersList(
+          snap.docs
+            .map((d) => d.data() as UserProfile)
+            .filter((u) => u.uid !== user?.uid)
+        );
+      })
+      .catch(() => undefined);
+  }, [fullyVerified, tab, playersList.length, user?.uid]);
 
   const handlePasswordLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -711,6 +729,7 @@ export const ModeratorPanel: React.FC<Props> = ({ events, onRefreshPublic }) => 
           { id: 'registrations' as const, label: 'Registrations', ok: perms.canViewRegistrations, icon: <ClipboardCheck className="w-3.5 h-3.5" /> },
           { id: 'slots' as const, label: 'Slots & Events', ok: true, icon: <CheckCircle2 className="w-3.5 h-3.5" /> },
           { id: 'support' as const, label: 'Support Inbox', ok: perms.canViewSupport, icon: <MessageSquare className="w-3.5 h-3.5" /> },
+          { id: 'messagePlayer' as const, label: 'Message Player', ok: true, icon: <Send className="w-3.5 h-3.5" /> },
           { id: 'notifications' as const, label: 'Notifications', ok: perms.canSendNotifications, icon: <Bell className="w-3.5 h-3.5" /> },
           { id: 'reports' as const, label: 'Report Suspicious', ok: perms.canReportSuspicious, icon: <AlertTriangle className="w-3.5 h-3.5" /> },
         ].map((item) => (
@@ -1112,6 +1131,72 @@ export const ModeratorPanel: React.FC<Props> = ({ events, onRefreshPublic }) => 
         )
       )}
 
+      {tab === 'messagePlayer' && (
+        <div className="rounded-xl border border-sky-400/30 bg-[#100f17] p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <MessageSquare className="w-4 h-4 text-sky-300" />
+                Direct Message Any Player
+              </h3>
+              <p className="text-xs text-zinc-400 mt-0.5">
+                Send private updates, slot reminders, or warnings straight to a player&apos;s Direct Messages inbox.
+              </p>
+            </div>
+            <input
+              value={playerSearch}
+              onChange={(e) => setPlayerSearch(e.target.value)}
+              placeholder="Search name, @username, or Player ID..."
+              className="rounded-lg border border-white/15 bg-[#09090d] px-3 py-2 text-xs text-white w-64"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-[420px] overflow-y-auto pr-1">
+            {playersList
+              .filter((p) => {
+                const q = playerSearch.trim().toLowerCase();
+                if (!q) return true;
+                return (
+                  p.displayName.toLowerCase().includes(q) ||
+                  p.username.toLowerCase().includes(q) ||
+                  (p.playerCode || '').toLowerCase().includes(q)
+                );
+              })
+              .map((p) => (
+                <div
+                  key={p.uid}
+                  className="rounded-xl border border-white/10 bg-[#09090d] p-3 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-white truncate">{p.displayName}</div>
+                    <div className="text-[11px] text-zinc-400 truncate">
+                      @{p.username} · {p.playerCode || p.uid.slice(0, 8)}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDmTarget({
+                        uid: p.uid,
+                        displayName: p.displayName,
+                        username: p.username,
+                      })
+                    }
+                    className="inline-flex items-center gap-1 rounded-lg bg-sky-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-sky-500 cursor-pointer shrink-0"
+                  >
+                    <Send className="w-3 h-3" /> DM
+                  </button>
+                </div>
+              ))}
+            {playersList.length === 0 && (
+              <div className="text-xs text-zinc-400 col-span-full py-6 text-center">
+                Loading registered players...
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {tab === 'reports' && (
         <form onSubmit={handleSubmitReport} className="max-w-2xl rounded-xl border border-white/10 bg-[#100f17] p-6 space-y-4">
           <h3 className="text-base font-semibold text-white">Report Suspicious Player or Team</h3>
@@ -1129,6 +1214,8 @@ export const ModeratorPanel: React.FC<Props> = ({ events, onRefreshPublic }) => 
           </button>
         </form>
       )}
+
+      <QuickMessagePlayerModal target={dmTarget} onClose={() => setDmTarget(null)} />
     </div>
   );
 };

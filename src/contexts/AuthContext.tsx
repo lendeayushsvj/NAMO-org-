@@ -25,22 +25,51 @@ import { ADMIN_EMAIL, auth, db } from '../lib/firebase';
 import { DEFAULT_CMS } from '../lib/firestoreService';
 import {
   DEFAULT_ADS_CONFIG,
+  DEFAULT_AI_ACCESS_CONFIG,
   DEFAULT_BRANDING,
   DEFAULT_COLLAB_CONFIG,
+  DEFAULT_MAINTENANCE_CONFIG,
   DEFAULT_MOD_PERMISSIONS,
+  DEFAULT_PREMIUM_CONFIG,
+  DEFAULT_SOCIAL_LINKS,
   DEFAULT_THEME,
 } from '../lib/siteDefaults';
+import {
+  getSavedLanguage,
+  hasSavedLanguagePreference,
+  isRtlLanguage,
+  saveLanguage,
+  translate,
+  type LanguageCode,
+} from '../lib/i18n';
+import {
+  DEFAULT_AI_MINI_MOD_CONFIG,
+  DEFAULT_FESTIVAL_THEMES_CONFIG,
+  DEFAULT_MINI_GAMES_CONFIG,
+  DEFAULT_SEASON_CONFIG,
+} from '../lib/seasonDefaults';
+import { resolveActiveFestivalTheme } from '../lib/seasonUtils';
+import { FOUNDER_PUBLIC_ALIAS, isFounderRealName } from '../lib/privacy';
 import { emailToKey } from '../lib/validation';
 import type {
   AdsConfig,
+  AiAccessConfig,
+  AiMiniModConfig,
   AutomationConfig,
   BrandingConfig,
   CmsSection,
   CoAdminEntry,
   CollabConfig,
+  FestivalThemesConfig,
+  MaintenanceConfig,
+  MiniGamesConfig,
   ModeratorEntry,
   ModeratorPermissions,
   NotificationItem,
+  PinnedItem,
+  PremiumConfig,
+  SeasonConfig,
+  SocialLinksConfig,
   ThemeConfig,
   UserPrivate,
   UserProfile,
@@ -70,6 +99,19 @@ interface AuthContextValue {
   automationConfig: AutomationConfig;
   adsConfig: AdsConfig;
   collabConfig: CollabConfig;
+  premiumConfig: PremiumConfig;
+  maintenanceConfig: MaintenanceConfig;
+  socialLinks: SocialLinksConfig;
+  aiAccessConfig: AiAccessConfig;
+  pinnedItems: PinnedItem[];
+  seasonConfig: SeasonConfig;
+  festivalThemesConfig: FestivalThemesConfig;
+  aiMiniModConfig: AiMiniModConfig;
+  miniGamesConfig: MiniGamesConfig;
+  language: LanguageCode;
+  setLanguage: (lang: LanguageCode) => void;
+  t: (key: string, fallback?: string) => string;
+  sessionMinutes: number;
   moderatorsList: ModeratorEntry[];
   getModEntryForUser: (email?: string | null, displayName?: string | null) => ModeratorEntry | null;
   notifications: NotificationItem[];
@@ -104,6 +146,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [automationConfig, setAutomationConfig] = useState<AutomationConfig>(DEFAULT_AUTOMATION);
   const [adsConfig, setAdsConfig] = useState<AdsConfig>(DEFAULT_ADS_CONFIG);
   const [collabConfig, setCollabConfig] = useState<CollabConfig>(DEFAULT_COLLAB_CONFIG);
+  const [premiumConfig, setPremiumConfig] = useState<PremiumConfig>(DEFAULT_PREMIUM_CONFIG);
+  const [maintenanceConfig, setMaintenanceConfig] = useState<MaintenanceConfig>(DEFAULT_MAINTENANCE_CONFIG);
+  const [socialLinks, setSocialLinks] = useState<SocialLinksConfig>(DEFAULT_SOCIAL_LINKS);
+  const [aiAccessConfig, setAiAccessConfig] = useState<AiAccessConfig>(DEFAULT_AI_ACCESS_CONFIG);
+  const [pinnedItems, setPinnedItems] = useState<PinnedItem[]>([]);
+  const [seasonConfig, setSeasonConfig] = useState<SeasonConfig>(DEFAULT_SEASON_CONFIG);
+  const [festivalThemesConfig, setFestivalThemesConfig] = useState<FestivalThemesConfig>(DEFAULT_FESTIVAL_THEMES_CONFIG);
+  const [aiMiniModConfig, setAiMiniModConfig] = useState<AiMiniModConfig>(DEFAULT_AI_MINI_MOD_CONFIG);
+  const [miniGamesConfig, setMiniGamesConfig] = useState<MiniGamesConfig>(DEFAULT_MINI_GAMES_CONFIG);
+  const [language, setLanguageState] = useState<LanguageCode>(() => getSavedLanguage());
+  const [sessionMinutes, setSessionMinutes] = useState(0);
   const [moderatorsList, setModeratorsList] = useState<ModeratorEntry[]>([]);
   const [moderatorPerms, setModeratorPerms] = useState<ModeratorPermissions>(DEFAULT_MOD_PERMISSIONS);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -145,19 +198,35 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         ))
   );
 
-  // Apply active theme & branding dynamically to document (never touches user profile)
+  // Apply active theme & festival override dynamically to document (never touches user profile)
   useEffect(() => {
     const expired = Boolean(theme.expiresAt && new Date(theme.expiresAt).getTime() < Date.now());
-    const activeTheme = expired ? DEFAULT_THEME : theme;
+    const baseTheme = expired ? DEFAULT_THEME : theme;
+    const activeFestival = resolveActiveFestivalTheme(festivalThemesConfig);
+    const activeColors = activeFestival
+      ? {
+          bgColor: activeFestival.bgColor,
+          surfaceColor: activeFestival.surfaceColor,
+          primaryColor: activeFestival.primaryColor,
+          secondaryColor: activeFestival.secondaryColor,
+          textColor: activeFestival.textColor,
+        }
+      : {
+          bgColor: baseTheme.bgColor,
+          surfaceColor: baseTheme.surfaceColor,
+          primaryColor: baseTheme.primaryColor,
+          secondaryColor: baseTheme.secondaryColor,
+          textColor: baseTheme.textColor,
+        };
     const root = document.documentElement;
-    root.style.setProperty('--namo-bg', activeTheme.bgColor || '#09090d');
-    root.style.setProperty('--namo-surface', activeTheme.surfaceColor || '#100f17');
-    root.style.setProperty('--namo-primary', activeTheme.primaryColor || '#7c3aed');
-    root.style.setProperty('--namo-secondary', activeTheme.secondaryColor || '#a855f7');
-    root.style.setProperty('--namo-text', activeTheme.textColor || '#f4f4f7');
-    document.body.style.backgroundColor = activeTheme.bgColor || '#09090d';
-    document.body.style.color = activeTheme.textColor || '#f4f4f7';
-  }, [theme]);
+    root.style.setProperty('--namo-bg', activeColors.bgColor || '#09090d');
+    root.style.setProperty('--namo-surface', activeColors.surfaceColor || '#100f17');
+    root.style.setProperty('--namo-primary', activeColors.primaryColor || '#7c3aed');
+    root.style.setProperty('--namo-secondary', activeColors.secondaryColor || '#a855f7');
+    root.style.setProperty('--namo-text', activeColors.textColor || '#f4f4f7');
+    document.body.style.backgroundColor = activeColors.bgColor || '#09090d';
+    document.body.style.color = activeColors.textColor || '#f4f4f7';
+  }, [theme, festivalThemesConfig]);
 
   useEffect(() => {
     const titleText = branding.browserTitle || branding.appName || branding.siteName;
@@ -190,17 +259,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const privRef = doc(db, 'usersPrivate', u.uid);
 
     try {
+      const isFounderAccount = u.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase();
       const snap = await getDoc(userRef);
       if (!snap.exists()) {
-        const cleanUsername =
-          (u.displayName || u.email?.split('@')[0] || 'player')
-            .toLowerCase()
-            .replace(/[^a-z0-9_]/g, '')
-            .slice(0, 24) || `player${u.uid.slice(0, 5)}`;
+        const cleanUsername = isFounderAccount
+          ? 'svj'
+          : (u.displayName || u.email?.split('@')[0] || 'player')
+              .toLowerCase()
+              .replace(/[^a-z0-9_]/g, '')
+              .slice(0, 24) || `player${u.uid.slice(0, 5)}`;
 
+        const playerCode = `NAMO-${u.uid.slice(0, 4).toUpperCase()}${Math.floor(100 + Math.random() * 900)}`;
         const newProfile: UserProfile = {
           uid: u.uid,
-          displayName: (u.displayName || cleanUsername).slice(0, 80),
+          displayName: isFounderAccount
+            ? FOUNDER_PUBLIC_ALIAS
+            : (u.displayName || cleanUsername).slice(0, 80),
           username: cleanUsername.length >= 2 ? cleanUsername : `p_${cleanUsername}`,
           photoURL: u.photoURL || '',
           gameName: 'Free Fire MAX',
@@ -210,13 +284,50 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           kills: 0,
           isBanned: false,
           isPremium: false,
+          playerCode,
+          roles: isFounderAccount ? ['founder', 'main_admin', 'player'] : ['player'],
+          lastLoginAt: now,
+          lastActiveAt: now,
+          totalOnlineMinutes: 0,
+          loginCount: 1,
           createdAt: now,
           updatedAt: now,
         };
         await setDoc(userRef, newProfile);
         setProfile(newProfile);
       } else {
-        setProfile(snap.data() as UserProfile);
+        const existing = snap.data() as UserProfile;
+        const patch: Partial<UserProfile> = {
+          lastLoginAt: now,
+          lastActiveAt: now,
+          loginCount: (existing.loginCount || 0) + 1,
+          updatedAt: now,
+        };
+        if (!existing.playerCode) {
+          patch.playerCode = `NAMO-${u.uid.slice(0, 6).toUpperCase()}`;
+        }
+        if (isFounderAccount) {
+          if (!existing.displayName || isFounderRealName(existing.displayName)) {
+            patch.displayName = FOUNDER_PUBLIC_ALIAS;
+          }
+          if (isFounderRealName(existing.username)) {
+            patch.username = 'svj';
+          }
+          const existingRoles = existing.roles || ['player'];
+          const nextRoles = Array.from(
+            new Set([...existingRoles, 'founder', 'main_admin'])
+          ) as UserProfile['roles'];
+          if (nextRoles && nextRoles.length !== existingRoles.length) {
+            patch.roles = nextRoles;
+          }
+        }
+        if (!hasSavedLanguagePreference() && existing.preferredLanguage) {
+          const pref = existing.preferredLanguage as LanguageCode;
+          setLanguageState(pref);
+          saveLanguage(pref);
+        }
+        setProfile({ ...existing, ...patch });
+        void setDoc(userRef, patch, { merge: true }).catch(() => undefined);
       }
 
       const privSnap = await getDoc(privRef);
@@ -286,7 +397,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Live Global Theme & Branding subscription
   useEffect(() => {
     const unsub = onSnapshot(
-      query(collection(db, 'siteSettings'), limit(10)),
+      query(collection(db, 'siteSettings'), limit(20)),
       (snap) => {
         snap.docs.forEach((d) => {
           const data = d.data();
@@ -308,9 +419,65 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (data.key === 'collab' && data.config) {
             setCollabConfig({ ...DEFAULT_COLLAB_CONFIG, ...(data.config as Partial<CollabConfig>) });
           }
+          if (data.key === 'premium' && data.config) {
+            setPremiumConfig({ ...DEFAULT_PREMIUM_CONFIG, ...(data.config as Partial<PremiumConfig>) });
+          }
+          if (data.key === 'maintenance' && data.config) {
+            const incoming = data.config as Partial<MaintenanceConfig>;
+            setMaintenanceConfig({
+              ...DEFAULT_MAINTENANCE_CONFIG,
+              ...incoming,
+              modules: { ...DEFAULT_MAINTENANCE_CONFIG.modules, ...(incoming.modules || {}) },
+            });
+          }
+          if (data.key === 'social' && data.config) {
+            setSocialLinks({ ...DEFAULT_SOCIAL_LINKS, ...(data.config as Partial<SocialLinksConfig>) });
+          }
+          if (data.key === 'aiAccess' && data.config) {
+            setAiAccessConfig({ ...DEFAULT_AI_ACCESS_CONFIG, ...(data.config as Partial<AiAccessConfig>) });
+          }
+          if (data.key === 'seasonConfig' && data.config) {
+            setSeasonConfig({ ...DEFAULT_SEASON_CONFIG, ...(data.config as Partial<SeasonConfig>) });
+          }
+          if (data.key === 'festivalThemes' && data.config) {
+            setFestivalThemesConfig({
+              ...DEFAULT_FESTIVAL_THEMES_CONFIG,
+              ...(data.config as Partial<FestivalThemesConfig>),
+            });
+          }
+          if (data.key === 'aiMiniMod' && data.config) {
+            setAiMiniModConfig({
+              ...DEFAULT_AI_MINI_MOD_CONFIG,
+              ...(data.config as Partial<AiMiniModConfig>),
+            });
+          }
+          if (data.key === 'miniGamesConfig' && data.config) {
+            const incoming = data.config as Partial<MiniGamesConfig>;
+            setMiniGamesConfig({
+              ...DEFAULT_MINI_GAMES_CONFIG,
+              ...incoming,
+              gamePoints: { ...DEFAULT_MINI_GAMES_CONFIG.gamePoints, ...(incoming.gamePoints || {}) },
+            });
+          }
         });
       },
       (err) => console.warn('Site settings warning:', err.message)
+    );
+    return unsub;
+  }, []);
+
+  // Live Admin Pinned Items (front page top)
+  useEffect(() => {
+    const unsub = onSnapshot(
+      query(collection(db, 'pinnedItems'), limit(12)),
+      (snap) => {
+        setPinnedItems(
+          snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<PinnedItem, 'id'>) }))
+            .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || b.createdAt.localeCompare(a.createdAt))
+        );
+      },
+      (err) => console.warn('Pinned items warning:', err.message)
     );
     return unsub;
   }, []);
@@ -500,7 +667,73 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await signOut(auth);
     setProfile(null);
     setPrivateInfo(null);
+    setSessionMinutes(0);
   };
+
+  // Sync document lang & RTL direction whenever language changes
+  useEffect(() => {
+    document.documentElement.lang = language;
+    document.documentElement.dir = isRtlLanguage(language) ? 'rtl' : 'ltr';
+  }, [language]);
+
+  // Language switcher
+  const setLanguage = useCallback(
+    (lang: LanguageCode) => {
+      setLanguageState(lang);
+      saveLanguage(lang);
+      document.documentElement.lang = lang;
+      document.documentElement.dir = isRtlLanguage(lang) ? 'rtl' : 'ltr';
+      if (user && user.emailVerified) {
+        void setDoc(
+          doc(db, 'users', user.uid),
+          { preferredLanguage: lang, updatedAt: new Date().toISOString() },
+          { merge: true }
+        ).catch(() => undefined);
+      }
+    },
+    [user]
+  );
+
+  const t = useCallback((key: string, fallback?: string) => translate(language, key, fallback), [language]);
+
+  // Conservative live online timer + Firestore session heartbeat (every 2 minutes)
+  useEffect(() => {
+    const start = Date.now();
+    const uiTick = window.setInterval(() => {
+      setSessionMinutes(Math.floor((Date.now() - start) / 60000));
+    }, 30000);
+
+    if (!user || !user.emailVerified) {
+      return () => window.clearInterval(uiTick);
+    }
+
+    const sessionId = `sess_${user.uid.slice(0, 8)}_${Date.now()}`;
+    void setDoc(doc(db, 'userSessions', sessionId), {
+      userId: user.uid,
+      userName: profile?.displayName || user.displayName || 'Player',
+      event: 'login',
+      durationMinutes: 0,
+      createdAt: new Date().toISOString(),
+    }).catch(() => undefined);
+
+    const heartbeat = window.setInterval(() => {
+      const now = new Date().toISOString();
+      setProfile((prev) => {
+        const nextTotal = (prev?.totalOnlineMinutes || 0) + 2;
+        void setDoc(
+          doc(db, 'users', user.uid),
+          { lastActiveAt: now, totalOnlineMinutes: nextTotal, updatedAt: now },
+          { merge: true }
+        ).catch(() => undefined);
+        return prev ? { ...prev, lastActiveAt: now, totalOnlineMinutes: nextTotal } : prev;
+      });
+    }, 120000);
+
+    return () => {
+      window.clearInterval(uiTick);
+      window.clearInterval(heartbeat);
+    };
+  }, [user?.uid, user?.emailVerified]);
 
   return (
     <AuthContext.Provider
@@ -521,6 +754,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         automationConfig,
         adsConfig,
         collabConfig,
+        premiumConfig,
+        maintenanceConfig,
+        socialLinks,
+        aiAccessConfig,
+        pinnedItems,
+        seasonConfig,
+        festivalThemesConfig,
+        aiMiniModConfig,
+        miniGamesConfig,
+        language,
+        setLanguage,
+        t,
+        sessionMinutes,
         moderatorsList,
         getModEntryForUser,
         notifications,

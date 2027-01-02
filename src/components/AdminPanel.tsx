@@ -16,6 +16,7 @@ import {
   Ban,
   Bell,
   Bot,
+  Calendar,
   Crown,
   Database,
   Download,
@@ -25,11 +26,14 @@ import {
   Handshake,
   HardDriveDownload,
   History,
+  Image as ImageIcon,
   KeyRound,
+  Layers,
   LayoutDashboard,
   Megaphone,
   MessageSquare,
   Palette,
+  Pin,
   Radio,
   Shield,
   ShieldCheck,
@@ -65,13 +69,21 @@ import {
 } from '../lib/validation';
 import { AdminGrowthModules } from './AdminGrowthModules';
 import { AdminCmsAndSupport } from './AdminModules';
+import { AdminPhase3Economy } from './AdminPhase3Economy';
+import { AdminPhase3Events } from './AdminPhase3Events';
 import { CertificateBuilder } from './CertificateBuilder';
 import { FounderBadge } from './FounderBadge';
 import { ModeratorBadge } from './ModeratorBadge';
 import { PointTableBuilder } from './PointTableBuilder';
+import { PosterEditor } from './PosterEditor';
 import { PremiumBadge } from './PremiumBadge';
 import { TemplatesAndGames } from './TemplatesAndGames';
 import { ThemeAndBrandingPanel } from './ThemeAndBrandingPanel';
+import { AdminNamo2Ops } from './AdminNamo2Ops';
+import { AdminNamo2Content } from './AdminNamo2Content';
+import { AdminPinAndAiAccessPanel } from './AdminPinAndAiAccessPanel';
+import { AdminSeasonOpsPanel } from './AdminSeasonOpsPanel';
+import { NamoAiManager } from './NamoAiManager';
 import {
   MODERATOR_EMAIL,
   type ActivityLog,
@@ -95,18 +107,24 @@ import {
   type UserProfile,
 } from '../types';
 
-type AdminTab =
+export type AdminTab =
   | 'overview'
   | 'events'
+  | 'scrimScheduler'
+  | 'qualifierBuilder'
+  | 'posterEditor'
   | 'registrations'
   | 'pointTables'
   | 'certificates'
+  | 'lineupManager'
+  | 'chatMod'
   | 'gamesTemplates'
   | 'themeBranding'
   | 'leaderboard'
   | 'users'
   | 'teams'
   | 'premium'
+  | 'premiumEconomy'
   | 'streams'
   | 'notifications'
   | 'support'
@@ -115,6 +133,27 @@ type AdminTab =
   | 'collabs'
   | 'tasks'
   | 'moderators'
+  | 'idp'
+  | 'analytics'
+  | 'roles'
+  | 'wizardDrafts'
+  | 'bookings'
+  | 'maintenance'
+  | 'mediaHub'
+  | 'updatesMgr'
+  | 'socialMgr'
+  | 'themeBuilder2'
+  | 'recorder'
+  | 'namoAi'
+  | 'aiReports'
+  | 'pinAndOg'
+  | 'seasonMgr'
+  | 'festivalThemesMgr'
+  | 'seasonRewardsMgr'
+  | 'scrimEligibilityMgr'
+  | 'aiMiniModMgr'
+  | 'miniGamesMgr'
+  | 'archiveLogs'
   | 'backup'
   | 'logs';
 
@@ -125,6 +164,9 @@ interface AdminPanelProps {
   leaderboard: LeaderboardEntry[];
   streams: StreamBroadcast[];
   onRefreshPublic: () => void;
+  onOpenProfile?: (uid: string) => void;
+  initialTab?: AdminTab;
+  onOpenQuickPopup?: () => void;
 }
 
 const BACKUP_COLLECTIONS = [
@@ -151,9 +193,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   leaderboard,
   streams,
   onRefreshPublic,
+  onOpenProfile,
+  initialTab,
+  onOpenQuickPopup,
 }) => {
   const { user, isAdmin, isFounderAdmin, isCoAdmin, coAdminEntry, cms, moderatorPerms, automationConfig } = useAuth();
-  const [tab, setTab] = useState<AdminTab>('overview');
+  const [tab, setTab] = useState<AdminTab>(initialTab || 'overview');
+  const [navSearch, setNavSearch] = useState('');
+
+  useEffect(() => {
+    if (initialTab) setTab(initialTab);
+  }, [initialTab]);
+  const [ptJumpEventId, setPtJumpEventId] = useState<string>('');
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [busy, setBusy] = useState(false);
@@ -1097,15 +1148,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const navItems: { id: AdminTab; label: string; icon: React.ReactNode }[] = [
     { id: 'overview', label: 'Overview', icon: <LayoutDashboard className="w-4 h-4" /> },
     { id: 'events', label: 'Tournaments & Scrims', icon: <Trophy className="w-4 h-4" /> },
+    { id: 'scrimScheduler', label: 'Scrim Scheduler & Share', icon: <Calendar className="w-4 h-4" /> },
+    { id: 'qualifierBuilder', label: 'Qualifier & Formats', icon: <Layers className="w-4 h-4" /> },
+    { id: 'posterEditor', label: 'Poster Editor (IMG)', icon: <ImageIcon className="w-4 h-4" /> },
     { id: 'registrations', label: 'Registrations & Slots', icon: <KeyRound className="w-4 h-4" /> },
     { id: 'pointTables', label: 'Point Table Builder', icon: <Table2 className="w-4 h-4" /> },
     { id: 'certificates', label: 'Certificate Builder', icon: <Award className="w-4 h-4" /> },
+    { id: 'lineupManager', label: 'Lineup Manager', icon: <Users className="w-4 h-4" /> },
+    { id: 'chatMod', label: 'World Chat Mod', icon: <MessageSquare className="w-4 h-4" /> },
     { id: 'gamesTemplates', label: 'Games & Templates', icon: <Gamepad2 className="w-4 h-4" /> },
     { id: 'themeBranding', label: 'Theme & Branding', icon: <Palette className="w-4 h-4" /> },
     { id: 'leaderboard', label: 'Leaderboard & Audit', icon: <Database className="w-4 h-4" /> },
     { id: 'users', label: 'Users & Bans', icon: <Users className="w-4 h-4" /> },
     { id: 'teams', label: 'Teams', icon: <Ban className="w-4 h-4" /> },
-    { id: 'premium', label: 'NAMO Premium', icon: <Crown className="w-4 h-4" /> },
+    { id: 'premium', label: 'Premium Inquiries', icon: <Crown className="w-4 h-4" /> },
+    { id: 'premiumEconomy', label: 'Prices, Coupons & Offers', icon: <Gift className="w-4 h-4" /> },
     { id: 'streams', label: 'Live Streams', icon: <Radio className="w-4 h-4" /> },
     { id: 'notifications', label: 'Notifications', icon: <Bell className="w-4 h-4" /> },
     { id: 'support', label: 'Support Chat', icon: <MessageSquare className="w-4 h-4" /> },
@@ -1113,6 +1170,27 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     { id: 'ads', label: 'Advertisement Mode', icon: <Megaphone className="w-4 h-4" /> },
     { id: 'collabs', label: 'Collaborations', icon: <Handshake className="w-4 h-4" /> },
     { id: 'tasks', label: 'Tasks & Referrals', icon: <Gift className="w-4 h-4" /> },
+    { id: 'pinAndOg', label: 'Pinned & OG AI', icon: <Pin className="w-4 h-4 text-amber-300" /> },
+    { id: 'seasonMgr', label: 'Season Management', icon: <Calendar className="w-4 h-4 text-sky-300" /> },
+    { id: 'festivalThemesMgr', label: 'Festival Themes', icon: <Palette className="w-4 h-4 text-pink-300" /> },
+    { id: 'seasonRewardsMgr', label: 'Season Grand Rewards', icon: <Gift className="w-4 h-4 text-amber-300" /> },
+    { id: 'scrimEligibilityMgr', label: 'Scrims Eligibility', icon: <Trophy className="w-4 h-4 text-emerald-300" /> },
+    { id: 'aiMiniModMgr', label: 'AI Mini Mod Settings', icon: <Bot className="w-4 h-4 text-emerald-300" /> },
+    { id: 'miniGamesMgr', label: 'Mini Games Mgmt', icon: <Gamepad2 className="w-4 h-4 text-purple-300" /> },
+    { id: 'namoAi', label: 'NAMO AI Manager', icon: <Bot className="w-4 h-4 text-purple-300" /> },
+    { id: 'aiReports', label: 'AI Daily Reports', icon: <Bot className="w-4 h-4 text-cyan-300" /> },
+    { id: 'idp', label: 'IDP Control Panel', icon: <KeyRound className="w-4 h-4" /> },
+    { id: 'analytics', label: 'Live DAU Analytics', icon: <Users className="w-4 h-4 text-emerald-300" /> },
+    { id: 'roles', label: 'Multi-Role Manager', icon: <Shield className="w-4 h-4" /> },
+    { id: 'wizardDrafts', label: 'Wizard & Drafts', icon: <FileText className="w-4 h-4" /> },
+    { id: 'bookings', label: 'Slot Bookings (IDs)', icon: <KeyRound className="w-4 h-4" /> },
+    { id: 'maintenance', label: 'Maintenance Flags', icon: <ShieldCheck className="w-4 h-4 text-amber-300" /> },
+    { id: 'mediaHub', label: 'Media & GIF Hub', icon: <ImageIcon className="w-4 h-4" /> },
+    { id: 'updatesMgr', label: 'Update Center Mgr', icon: <Megaphone className="w-4 h-4" /> },
+    { id: 'socialMgr', label: 'Social Media Links', icon: <Bell className="w-4 h-4" /> },
+    { id: 'themeBuilder2', label: 'Theme Builder 2.0', icon: <Palette className="w-4 h-4" /> },
+    { id: 'recorder', label: 'Screen Recorder', icon: <Radio className="w-4 h-4" /> },
+    { id: 'archiveLogs', label: 'Archive & Audit Filter', icon: <History className="w-4 h-4" /> },
     { id: 'moderators', label: 'Co-Admins & Mods', icon: <ShieldCheck className="w-4 h-4" /> },
     ...(isFounderAdmin ? [{ id: 'backup' as AdminTab, label: 'Backup & Recovery', icon: <HardDriveDownload className="w-4 h-4" /> }] : []),
     { id: 'logs', label: 'Activity Logs', icon: <History className="w-4 h-4" /> },
@@ -1120,24 +1198,46 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   const gameNames = games.length > 0 ? games.map((g) => g.name) : ['Free Fire MAX', 'BGMI', 'COD Mobile', 'Valorant'];
 
+  const filteredNavItems = navSearch.trim()
+    ? navItems.filter((item) => item.label.toLowerCase().includes(navSearch.trim().toLowerCase()))
+    : navItems;
+
   return (
     <div className="pb-16 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      {/* Admin Sidebar */}
-      <aside className="lg:col-span-3 rounded-xl border border-white/10 bg-[#100f17] p-3 lg:sticky lg:top-20">
-        <div className="px-3 py-2.5 border-b border-white/10 mb-2">
-          <div className="text-sm font-bold text-white flex items-center gap-2">
-            {isFounderAdmin ? <FounderBadge compact /> : <Shield className="w-4 h-4 text-purple-400" />}
-            <span>{isCoAdmin ? (coAdminEntry?.roleLabel || 'Co-Admin Desk') : 'Founder Admin Desk'}</span>
+      {/* Admin Sidebar (scrollable so all sub-admin tabs stay reachable) */}
+      <aside className="lg:col-span-3 rounded-xl border border-white/10 bg-[#100f17] p-3 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] flex flex-col">
+        <div className="px-3 py-2.5 border-b border-white/10 mb-2 space-y-2 shrink-0">
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-sm font-bold text-white flex items-center gap-2 min-w-0">
+              {isFounderAdmin ? <FounderBadge compact /> : <Shield className="w-4 h-4 text-purple-400 shrink-0" />}
+              <span className="truncate">{isCoAdmin ? (coAdminEntry?.roleLabel || 'Co-Admin Desk') : 'Founder Admin Desk'}</span>
+            </div>
+            {onOpenQuickPopup && (
+              <button
+                type="button"
+                onClick={onOpenQuickPopup}
+                className="shrink-0 rounded-md border border-purple-400/40 bg-purple-500/20 px-2 py-0.5 text-[10px] font-bold text-purple-200 hover:bg-purple-500/30 cursor-pointer"
+              >
+                Popup
+              </button>
+            )}
           </div>
-          <div className="text-[11px] text-zinc-400 truncate mt-0.5">{user.email}</div>
+          <div className="text-[11px] text-zinc-400 truncate">{user.email}</div>
+          <input
+            type="text"
+            value={navSearch}
+            onChange={(e) => setNavSearch(e.target.value)}
+            placeholder="Find Co-Admin, Season, IDP..."
+            className="w-full rounded-lg border border-white/10 bg-[#09090d] px-2.5 py-1.5 text-[11px] text-white focus:border-purple-400 focus:outline-none"
+          />
         </div>
-        <nav className="flex lg:flex-col gap-1 overflow-x-auto pb-1 lg:pb-0">
-          {navItems.map((item) => (
+        <nav className="flex lg:flex-col gap-1 overflow-x-auto lg:overflow-x-hidden lg:overflow-y-auto pb-1 lg:pb-2 scroll-smooth [scrollbar-width:thin]">
+          {filteredNavItems.map((item) => (
             <button
               key={item.id}
               type="button"
               onClick={() => { setTab(item.id); setStatusMsg(''); setErrorMsg(''); }}
-              className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+              className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 tab === item.id ? 'bg-purple-600 text-white' : 'text-zinc-300 hover:bg-white/5 hover:text-white'
               }`}
             >
@@ -1267,7 +1367,46 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         )}
 
         {tab === 'pointTables' && (
-          <PointTableBuilder events={events} games={games} adminEmail={user.email || ADMIN_EMAIL} onFlash={flash} />
+          <PointTableBuilder
+            events={events}
+            games={games}
+            adminEmail={user.email || ADMIN_EMAIL}
+            onFlash={flash}
+            initialEventId={ptJumpEventId}
+          />
+        )}
+
+        {(tab === 'scrimScheduler' || tab === 'qualifierBuilder' || tab === 'lineupManager' || tab === 'chatMod') && (
+          <AdminPhase3Events
+            section={
+              tab === 'scrimScheduler'
+                ? 'scrims'
+                : tab === 'qualifierBuilder'
+                  ? 'qualifier'
+                  : tab === 'lineupManager'
+                    ? 'lineup'
+                    : 'chatMod'
+            }
+            events={events}
+            adminEmail={user.email || ADMIN_EMAIL}
+            onFlash={flash}
+            onRefresh={onRefreshPublic}
+            onJumpPointTable={(evId) => {
+              setPtJumpEventId(evId);
+              setTab('pointTables');
+            }}
+          />
+        )}
+
+        {tab === 'posterEditor' && <PosterEditor events={events} />}
+
+        {tab === 'premiumEconomy' && (
+          <AdminPhase3Economy
+            usersList={usersList}
+            adminEmail={user.email || ADMIN_EMAIL}
+            onFlash={flash}
+            onRefresh={loadAdminData}
+          />
         )}
 
         {tab === 'certificates' && (
@@ -2325,6 +2464,57 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
         {(tab === 'support' || tab === 'cms') && (
           <AdminCmsAndSupport mode={tab} cms={cms} adminEmail={user.email || ADMIN_EMAIL} adminUid={user.uid} onFlash={flash} />
+        )}
+
+        {(tab === 'idp' || tab === 'analytics' || tab === 'roles' || tab === 'maintenance' || tab === 'archiveLogs') && (
+          <AdminNamo2Ops
+            section={tab}
+            events={events}
+            teams={teams}
+            usersList={usersList}
+            activityLogs={activityLogs}
+            onOpenProfile={onOpenProfile}
+            onRefreshUsers={() => void loadAdminData()}
+          />
+        )}
+
+        {(tab === 'wizardDrafts' || tab === 'bookings' || tab === 'mediaHub' || tab === 'updatesMgr' || tab === 'socialMgr' || tab === 'themeBuilder2' || tab === 'recorder') && (
+          <AdminNamo2Content
+            section={tab}
+            events={events}
+            onRefreshPublic={onRefreshPublic}
+          />
+        )}
+
+        {tab === 'pinAndOg' && (
+          <AdminPinAndAiAccessPanel
+            events={events}
+            usersList={usersList}
+            premRequests={premRequests}
+          />
+        )}
+
+        {(tab === 'seasonMgr' ||
+          tab === 'festivalThemesMgr' ||
+          tab === 'seasonRewardsMgr' ||
+          tab === 'scrimEligibilityMgr' ||
+          tab === 'aiMiniModMgr' ||
+          tab === 'miniGamesMgr') && (
+          <AdminSeasonOpsPanel
+            section={tab}
+            usersList={usersList}
+            regsList={regsList}
+          />
+        )}
+
+        {(tab === 'namoAi' || tab === 'aiReports') && (
+          <NamoAiManager
+            mode={tab === 'namoAi' ? 'command' : 'reports'}
+            events={events}
+            teams={teams}
+            usersList={usersList}
+            onRefreshPublic={onRefreshPublic}
+          />
         )}
 
         {tab === 'logs' && (

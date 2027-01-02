@@ -1,10 +1,15 @@
 import { HERO_BANNER_URL, NAMO_LOGO_URL } from './validation';
+import winterBanner from '../assets/images/winter_esports_banner_1798791542680.jpg';
 import type {
   AdsConfig,
+  AiAccessConfig,
   BrandingConfig,
   CollabConfig,
   ModeratorPermissions,
+  PremiumConfig,
+  QualifierConfig,
   ThemeConfig,
+  TournamentStage,
 } from '../types';
 
 export const DEFAULT_BRANDING: BrandingConfig = {
@@ -26,7 +31,24 @@ export const DEFAULT_BRANDING: BrandingConfig = {
   twitterUrl: '',
 };
 
+export const WINTER_THEME_BANNER_URL = winterBanner;
+
 export const THEME_PRESETS: ThemeConfig[] = [
+  {
+    presetId: 'winter_wonderland',
+    presetName: 'Winter Wonderland 🎄❄️☃️',
+    bgColor: '#07111f',
+    surfaceColor: '#0e1b30',
+    primaryColor: '#38bdf8',
+    secondaryColor: '#e11d48',
+    textColor: '#f0f9ff',
+    fontFamily: 'Outfit, Plus Jakarta Sans, sans-serif',
+    buttonRadius: 'rounded-lg',
+    bannerUrl: winterBanner,
+    headerNote: '🎄 Winter Festival Edition 🥶☃️❄️🌬️🍷',
+    footerNote: '❄️ Stay frosty & dominate — NAMO ORG Winter Edition 🎄🍷☃️',
+    animationsEnabled: true,
+  },
   {
     presetId: 'default',
     presetName: 'Default NAMO Theme',
@@ -262,3 +284,152 @@ export const DEFAULT_DAILY_TASKS = [
   },
 ];
 
+export const SCRIM_TIME_PRESETS = [
+  { label: '3:00 PM', value: '15:00' },
+  { label: '5:00 PM', value: '17:00' },
+  { label: '9:00 PM', value: '21:00' },
+] as const;
+
+export const DEFAULT_TOURNAMENT_STAGES: TournamentStage[] = [
+  { id: 'st_reg', name: 'Registration', description: 'Squad check-in & slot verification', rounds: 0 },
+  { id: 'st_qual', name: 'Qualifier', description: 'Group stage lobbies', rounds: 3, advancingCount: 12 },
+  { id: 'st_semi', name: 'Semi-Final', description: 'Top squads compete for Finals', rounds: 3, advancingCount: 12 },
+  { id: 'st_final', name: 'Grand Final', description: 'Championship decider matches', rounds: 4, advancingCount: 1 },
+  { id: 'st_win', name: 'Winner', description: 'Official champion crowned & certificates issued', rounds: 0 },
+];
+
+export const DEFAULT_QUALIFIER_CONFIG: QualifierConfig = {
+  durationDays: 3,
+  matchDays: 3,
+  rounds: 3,
+  groups: 2,
+  teamsPerGroup: 12,
+  matchesPerRound: 3,
+  teamsQualifyingPerGroup: 6,
+  criteria: 'Top points (Placement + Kill points) qualify from each group.',
+  tieBreakerRules: '1. Total Booyah / WWCD wins · 2. Total kill points · 3. Highest single-match placement.',
+};
+
+export const TOURNAMENT_FORMAT_OPTIONS = [
+  'Single-day tournament',
+  'Multi-day tournament',
+  'Weekly tournament',
+  'League format',
+  'Knockout format',
+  'Group stage',
+  'Qualifier stage',
+  'Semi-finals',
+  'Grand finals',
+] as const;
+
+export const LINEUP_ANNOUNCEMENT_CATEGORIES = [
+  'New Lineup Revealed',
+  'Roster Update',
+  'Player Signing',
+  'New Coach Announcement',
+  'Team Achievement',
+  'Tournament Participation',
+] as const;
+
+export const DEFAULT_PREMIUM_CONFIG: PremiumConfig = {
+  monthlyPrice: 199,
+  supportEmail: 'gamerzsk731@gmail.com',
+  weeklyScrimsEnabled: true,
+  customPlans: [
+    { id: 'plan_monthly', name: 'Monthly Premium', durationDays: 30, priceInr: 199, badge: 'Popular' },
+    { id: 'plan_quarterly', name: 'Quarterly Pro Pass', durationDays: 90, priceInr: 549, badge: 'Save More' },
+    { id: 'plan_halfyear', name: '6-Month Elite Pass', durationDays: 180, priceInr: 999, badge: 'Best Value' },
+  ],
+  rewardRules:
+    'Earn reward points from daily claims, approved lobby/task proofs, and verified squad referrals. Points can be redeemed when limited Premium redemption slots are open.',
+  redemptionLimits:
+    'Each redemption claim reserves 1 slot atomically from limited stock (e.g., 10 or 20 users). Unused membership days are always preserved on renewal.',
+};
+
+// -------- NAMO ORG 2.0 Defaults --------
+
+export const DEFAULT_MAINTENANCE_CONFIG = {
+  modules: {
+    site: false,
+    tournaments: false,
+    scrims: false,
+    chat: false,
+    premium: false,
+    registration: false,
+    booking: false,
+    coaching: false,
+    updates: false,
+  },
+  message: 'This section is temporarily paused for upgrades. All other NAMO ORG sections remain online.',
+  eta: 'Back shortly',
+  history: [] as { module: string; enabled: boolean; message: string; updatedBy: string; at: string }[],
+};
+
+export const DEFAULT_SOCIAL_LINKS = {
+  instagram: '',
+  youtube: '',
+  discord: '',
+  whatsapp: '',
+  facebook: '',
+  x: '',
+  promoPosts: [] as { id: string; platform: string; title: string; url: string; caption: string; createdAt: string }[],
+};
+
+export const ROLE_CATALOG = [
+  { key: 'founder', label: 'Founder', color: 'bg-amber-500/20 text-amber-200 border-amber-500/40', desc: 'Full owner authority & AI Manager approval' },
+  { key: 'co_founder', label: 'Co-Founder', color: 'bg-yellow-500/20 text-yellow-200 border-yellow-500/40', desc: 'Executive platform leadership' },
+  { key: 'main_admin', label: 'Main Admin', color: 'bg-purple-500/20 text-purple-200 border-purple-500/40', desc: 'Global operations & management access' },
+  { key: 'co_admin', label: 'Co-Admin', color: 'bg-violet-500/20 text-violet-200 border-violet-500/40', desc: 'Events, mods & operations delegation' },
+  { key: 'moderator', label: 'Moderator', color: 'bg-emerald-500/20 text-emerald-200 border-emerald-500/40', desc: 'Moderation, chat safety & lobby support' },
+  { key: 'coach', label: 'Coach', color: 'bg-cyan-500/20 text-cyan-200 border-cyan-500/40', desc: 'Training sessions & private coach channels' },
+  { key: 'assistant_coach', label: 'Assistant Coach', color: 'bg-sky-500/20 text-sky-200 border-sky-500/40', desc: 'Assists team training & scrim analysis' },
+  { key: 'tournament_manager', label: 'Tournament Manager', color: 'bg-indigo-500/20 text-indigo-200 border-indigo-500/40', desc: 'Brackets, qualifiers, drafts & schedules' },
+  { key: 'premium_member', label: 'Premium Member', color: 'bg-fuchsia-500/20 text-fuchsia-200 border-fuchsia-500/40', desc: 'Priority access, badges & weekly scrims' },
+  { key: 'player', label: 'Player', color: 'bg-zinc-500/20 text-zinc-200 border-zinc-500/40', desc: 'Standard competitive player account' },
+] as const;
+
+export const TOURNAMENT_SCOPES = ['global', 'regional', 'national', 'state', 'city', 'local'] as const;
+
+export const COUNTRY_LOCATION_PRESETS: Record<string, Record<string, string[]>> = {
+  India: {
+    Maharashtra: ['Mumbai', 'Pune', 'Nagpur', 'Nashik', 'Thane', 'Aurangabad'],
+    Delhi: ['New Delhi', 'Noida', 'Gurugram', 'Faridabad'],
+    Karnataka: ['Bengaluru', 'Mysuru', 'Mangaluru', 'Hubballi'],
+    Telangana: ['Hyderabad', 'Warangal', 'Nizamabad'],
+    'Tamil Nadu': ['Chennai', 'Coimbatore', 'Madurai'],
+    Gujarat: ['Ahmedabad', 'Surat', 'Vadodara', 'Rajkot'],
+    'West Bengal': ['Kolkata', 'Howrah', 'Siliguri'],
+    Rajasthan: ['Jaipur', 'Udaipur', 'Jodhpur'],
+    'Uttar Pradesh': ['Lucknow', 'Kanpur', 'Varanasi', 'Prayagraj'],
+    Kerala: ['Kochi', 'Thiruvananthapuram', 'Kozhikode'],
+  },
+  USA: {
+    California: ['Los Angeles', 'San Francisco', 'San Diego'],
+    Texas: ['Dallas', 'Houston', 'Austin'],
+    'New York': ['New York City', 'Buffalo'],
+  },
+  UAE: {
+    Dubai: ['Dubai City'],
+    'Abu Dhabi': ['Abu Dhabi City'],
+  },
+  Singapore: {
+    Central: ['Singapore'],
+  },
+  Global: {
+    Online: ['All Regions'],
+  },
+};
+
+export const DEFAULT_AI_ACCESS_CONFIG: AiAccessConfig = {
+  ogEnabled: true,
+  ogMaxSlots: 10,
+  ogMinPremiumPriceInr: 1000,
+  ogGrantedUids: [],
+  ogRevokedUids: [],
+  allowModsLiveAi: true,
+  standardDailyLimit: 20,
+  proDailyLimit: 80,
+  defaultAiLanguage: 'auto',
+  welcomeMessage:
+    'Namaste! Main NAMO AI hoon — apni language (Hinglish, Hindi, Marathi, English) mein kuch bhi poochho!',
+};
